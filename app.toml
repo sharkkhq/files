@@ -1,10 +1,10 @@
 name = "Files"
-identifier = "groudon.files"
+identifier = "ruby.files"
 summary = "Browse folders, manage files, and launch installed application bundles"
 category = "System"
 runtime = "kahlua"
 entry = "main.lua"
 view = "view.uiml"
 style = "style.css"
-icon = "icon.gvec"
+icon = "icon.vex"
 permissions = ["storage_folder", "system_settings"]

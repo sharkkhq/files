@@ -320,11 +320,11 @@ function F.leaf(path)
 end
 
 function F.display_name(path)
-    if path == "/" or path == "" then return "Groudon HD" end
+    if path == "/" or path == "" then return "Ruby HD" end
     if path == "/Home" then return "Home" end
     if path == "/Trash" then return "Trash" end
     local segs = F.split_segs(path)
-    return (#segs == 0) and "Groudon HD" or segs[#segs]
+    return (#segs == 0) and "Ruby HD" or segs[#segs]
 end
 
 function F.is_app_bundle(ent)
@@ -378,7 +378,7 @@ end
 
 function F.is_text_file(name)
     local lo = string.lower(name or "")
-    local exts = { ".lua", ".hydro", ".asm", ".toml", ".uiml", ".css", ".md", ".txt", ".gvec" }
+    local exts = { ".lua", ".hydro", ".asm", ".toml", ".uiml", ".css", ".md", ".txt", ".vex" }
     for i = 1, #exts do
         if F.ends_with(lo, exts[i]) then return true end
     end
@@ -395,7 +395,7 @@ function F.is_previewable(ent)
     if F.is_app_bundle(ent) then return true end
     if ent.is_dir then return false end
     local lo = string.lower(ent.name or "")
-    return F.ends_with(lo, ".gvec") or F.ends_with(lo, ".gvecb") or F.ends_with(lo, ".png")
+    return F.ends_with(lo, ".vex") or F.ends_with(lo, ".vexb") or F.ends_with(lo, ".png")
 end
 
 function F.crumb_icon(path, seg)
@@ -436,11 +436,12 @@ function F.entry_icon(ent)
         if lo == "videos" then return "folder-videos" end
         return "folder"
     end
-    if F.ends_with(lo, ".gex") then return "application-x-executable" end
+    if F.ends_with(lo, ".exe") then return "application-x-executable" end
     if F.ends_with(lo, ".lua") or F.ends_with(lo, ".hydro") or F.ends_with(lo, ".asm") then return "text-x-script" end
     if F.ends_with(lo, ".css") then return "text-css" end
     if F.ends_with(lo, ".md") then return "text-markdown" end
-    if F.ends_with(lo, ".gvec") or F.ends_with(lo, ".gvecb") then return "applications-graphics" end
+    if F.ends_with(lo, ".vex") or F.ends_with(lo, ".vexb") then return "applications-graphics" end
+    if F.ends_with(lo, ".glyf") then return "font-x-generic" end
     if F.is_image(ent.name) then return "image-x-generic" end
     return "text-x-generic"
 end
@@ -449,7 +450,7 @@ function F.entry_kind(ent)
     local lo = string.lower(ent.name or "")
     if F.is_app_bundle(ent) then return "Application" end
     if ent.is_dir then return "Folder" end
-    if F.ends_with(lo, ".gex") then return "Executable" end
+    if F.ends_with(lo, ".exe") then return "Executable" end
     if F.ends_with(lo, ".lua") then return "Lua Script" end
     if F.ends_with(lo, ".hydro") then return "Hydro Source" end
     if F.ends_with(lo, ".asm") then return "Kyogre Assembly" end
@@ -457,10 +458,12 @@ function F.entry_kind(ent)
     if F.ends_with(lo, ".uiml") then return "UIML Layout" end
     if F.ends_with(lo, ".css") then return "Stylesheet" end
     if F.ends_with(lo, ".md") then return "Markdown" end
-    if F.ends_with(lo, ".gvec") or F.ends_with(lo, ".gvecb") then return "GVEC Graphic" end
+    if F.ends_with(lo, ".vex") or F.ends_with(lo, ".vexb") then return "VEX Graphic" end
     if F.is_image(ent.name) then return "Image" end
     if F.ends_with(lo, ".txt") then return "Plain Text" end
-    if F.ends_with(lo, ".grd") or F.ends_with(lo, ".gvp") or F.ends_with(lo, ".gfnt") then return "Archive" end
+    if F.ends_with(lo, ".glyf") then return "GLYF Font" end
+    if F.ends_with(lo, ".vpk") then return "VPK Icon Pack" end
+    if F.ends_with(lo, ".grd") then return "Archive" end
     return "File"
 end
 
@@ -471,7 +474,7 @@ function F.storage_tag(ent)
     if F.is_app_bundle(ent) then return "Application Bundle" end
     if ent.is_dir then return "GFS Dir" end
     local lo = string.lower(ent.name or "")
-    if F.ends_with(lo, ".gex") then return "GEX1 Image" end
+    if F.ends_with(lo, ".exe") then return "EXE1 Image" end
     return "GFS CoW"
 end
 
@@ -885,7 +888,7 @@ function F.rebuild_crumbs()
     ui_add("crumb-list", {
         tag = "button", id = "crumb-1",
         class = (#segs == 0) and "flat crumb-btn crumb-current" or "flat crumb-btn",
-        icon = "drive-harddisk-symbolic", text = "Groudon HD", tooltip = "Go to Groudon HD (/)",
+        icon = "drive-harddisk-symbolic", text = "Ruby HD", tooltip = "Go to Ruby HD (/)",
         on_click = "on_crumb_click", on_context_menu = "on_crumb_context",
     })
     local built = ""
@@ -1633,7 +1636,7 @@ function F.load_dir(path, push_hist, select_name)
 
     local exists = F.dir_exists(target)
     t.not_found = not exists
-    -- Window title ends with "Files" (preserves test_rayquaza_e2e.py Check 4)
+    -- Window title ends with "Files" (preserves test_emerald_e2e.py Check 4)
     ui_set_text("files-window", F.display_name(target) .. " — Files")
     F.update_nav_buttons()
     F.update_view_switcher()
@@ -2201,7 +2204,7 @@ function F.request_delete(force_perm)
     S.del_items, S.del_mode = items, "permanent"
     local title = (#items == 1) and ("Delete \"" .. items[1].name .. "\" permanently?") or ("Delete " .. F.fmt_items(#items) .. " permanently?")
     ui_show_dialog({
-        title = title, body = "Items will be permanently removed from Groudon HD. This action cannot be undone.",
+        title = title, body = "Items will be permanently removed from Ruby HD. This action cannot be undone.",
         icon = "dialog-warning-symbolic", cancel_label = "Cancel", confirm_label = "Delete",
         destructive = true, on_confirm = "on_confirm_delete",
     })

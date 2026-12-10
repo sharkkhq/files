@@ -86,7 +86,7 @@
                             <box id="place-root" class="storage-row" on-click="on_place_root" on-context-menu="on_root_sidebar_context">
                                 <icon name="drive-harddisk-symbolic" size="16"/>
                                 <box class="storage-meta">
-                                    <label class="sidebar-row-label">Groudon HD</label>
+                                    <label class="sidebar-row-label">Ruby HD</label>
                                     <progress-bar id="disk-usage-bar" class="storage-bar" fraction="0.10"/>
                                 </box>
                             </box>
@@ -335,10 +335,10 @@
                         </box>
                     </box>
                     <box id="props-tab-storage" class="props-tab-body">
-                        <label class="popover-section-hdr">GFS Copy-on-Write Storage</label>
+                        <label class="popover-section-hdr">GeodeFS (GFS) Copy-on-Write Storage</label>
                         <box class="insp-meta-row">
                             <label class="caption props-key">Filesystem:</label>
-                            <label class="insp-val">GFS (Atomic CoW)</label>
+                            <label class="insp-val">GeodeFS (GFS Atomic CoW)</label>
                         </box>
                         <box class="insp-meta-row">
                             <label class="caption props-key">Object Kind:</label>
@@ -354,7 +354,7 @@
                         </box>
                         <box class="insp-meta-row">
                             <label class="caption props-key">Volume:</label>
-                            <label id="props-volume-cap" class="insp-val">Groudon HD (16 MiB)</label>
+                            <label id="props-volume-cap" class="insp-val">Ruby HD (16 MiB)</label>
                         </box>
                     </box>
                 </stack>
