@@ -2372,7 +2372,7 @@ function on_back_history_menu(nid, x, y)
         table.insert(items, { id = "b" .. tostring(step), label = t.history[i], icon = "folder-symbolic" })
         step = step + 1
     end
-    ui_show_menu(x or 56, y or 46, items, "on_back_history_jump")
+    ui_show_menu(x, y, items, "on_back_history_jump")
 end
 
 function on_back_history_jump(aid)
@@ -2395,7 +2395,7 @@ function on_forward_history_menu(nid, x, y)
         table.insert(items, { id = "f" .. tostring(step), label = t.history[i], icon = "folder-symbolic" })
         step = step + 1
     end
-    ui_show_menu(x or 92, y or 46, items, "on_forward_history_jump")
+    ui_show_menu(x, y, items, "on_forward_history_jump")
 end
 
 function on_forward_history_jump(aid)
@@ -2451,7 +2451,7 @@ function on_crumb_context(nid, x, y)
             end
         end
     end
-    ui_show_menu(x or 240, y or 46, items, "on_crumb_menu_action")
+    ui_show_menu(x, y, items, "on_crumb_menu_action")
 end
 
 function on_crumb_menu_action(aid)
@@ -2563,7 +2563,7 @@ function on_tab_context(nid, x, y)
     local idx = F.parse_idx(nid, "tab-")
     if idx < 1 or idx > #S.tabs then return end
     S.ctx_tab = idx
-    ui_show_menu(x or 300, y or 78, {
+    ui_show_menu(x, y, {
         { id = "dup",         label = "Duplicate Tab",           icon = "tab-new-symbolic",      accel = "Ctrl+Shift+K" },
         { separator = true },
         { id = "close_right", label = "Close Tabs to the Right", disabled = (idx >= #S.tabs) },
@@ -2594,7 +2594,7 @@ function on_open_closed_tabs_menu()
     for i = 1, math.min(#S.closed_tabs, 10) do
         table.insert(items, { id = "ct-" .. tostring(i), label = S.closed_tabs[i], icon = "folder-symbolic" })
     end
-    ui_show_menu(9999, 78, items, "on_closed_tab_restore")
+    ui_show_menu("btn-closed-tabs", items, "on_closed_tab_restore")
 end
 
 function on_closed_tab_restore(aid)
@@ -2641,7 +2641,7 @@ function on_place_context(nid, x, y)
     }
     S.ctx_place = map[nid] or ""
     if S.ctx_place == "" then return end
-    ui_show_menu(x or 140, y or 120, {
+    ui_show_menu(x, y, {
         { id = "open", label = "Open", icon = "document-open-symbolic" },
         { id = "open_tab", label = "Open in New Tab", icon = "tab-new-symbolic" },
         { separator = true },
@@ -2658,7 +2658,7 @@ end
 
 function on_trash_sidebar_context(nid, x, y)
     local raw = ui_list_dir("/Trash")
-    ui_show_menu(x or 140, y or 200, {
+    ui_show_menu(x, y, {
         { id = "open", label = "Open", icon = "document-open-symbolic" },
         { id = "open_tab", label = "Open in New Tab", icon = "tab-new-symbolic" },
         { separator = true },
@@ -2673,7 +2673,7 @@ function on_trash_sidebar_menu_action(aid)
 end
 
 function on_root_sidebar_context(nid, x, y)
-    ui_show_menu(x or 140, y or 280, {
+    ui_show_menu(x, y, {
         { id = "open", label = "Open", icon = "document-open-symbolic" },
         { id = "open_tab", label = "Open in New Tab", icon = "tab-new-symbolic" },
         { separator = true },
@@ -2697,7 +2697,7 @@ function on_user_bookmark_context(nid, x, y)
     local idx = F.parse_idx(nid, "ubm-")
     if idx < 1 or idx > #S.bookmarks then return end
     S.ctx_bm = idx
-    ui_show_menu(x or 140, y or 180, {
+    ui_show_menu(x, y, {
         { id = "open", label = "Open", icon = "document-open-symbolic" },
         { id = "open_tab", label = "Open in New Tab", icon = "tab-new-symbolic" },
         { separator = true },
@@ -2900,7 +2900,7 @@ function on_item_context(nid, x, y)
     else
         table.insert(items, { id = "delete_perm", label = "Delete Permanently…", icon = "edit-delete-symbolic", accel = "Del", destructive = true })
     end
-    ui_show_menu(x or 260, y or 160, items, "on_item_menu_action")
+    ui_show_menu(x, y, items, "on_item_menu_action")
 end
 
 function on_item_menu_action(aid)
@@ -2923,7 +2923,7 @@ function on_item_menu_action(aid)
             local ct = C.COLOR_TAGS[i]
             table.insert(menu, { id = ct.id, label = ct.label, icon = (cur == ct.id) and "object-select-symbolic" or "tag-symbolic" })
         end
-        ui_show_menu(340, 220, menu, "on_apply_color_tag")
+        ui_show_menu(menu, "on_apply_color_tag")
     elseif aid == "bookmark" then F.add_bookmark(F.join(t.path, ent.name))
     elseif aid == "copy_path" then
         local idxs, lines = F.sel_indices(t), {}
@@ -2953,7 +2953,7 @@ end
 function on_bg_context_menu(nid, x, y)
     local t = F.tab()
     local has_clip = (S.clip.mode ~= nil and #S.clip.items > 0)
-    ui_show_menu(x or 300, y or 180, {
+    ui_show_menu(x, y, {
         { id = "new_folder", label = "New Folder", icon = "folder-new-symbolic", accel = "Ctrl+Shift+N", disabled = (t.path == "/Trash" or t.not_found) },
         { id = "new_tab", label = "New Tab", icon = "tab-new-symbolic", accel = "Ctrl+T" },
         { separator = true },
