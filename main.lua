@@ -3243,9 +3243,33 @@ function on_key(key, mods)
 end
 
 -- ============================================================================
--- Startup Initialization
+-- Appearance Sync & Startup Initialization
 -- ============================================================================
 
+function F.apply_theme(theme)
+    if theme == 1 then
+        ui_remove_class("insp-preview-card", "checkerboard-light")
+        ui_add_class("insp-preview-card", "checkerboard-dark")
+    else
+        ui_remove_class("insp-preview-card", "checkerboard-dark")
+        ui_add_class("insp-preview-card", "checkerboard-light")
+    end
+end
+
+function F.init_theme()
+    local info = ui_sys_info()
+    if info ~= nil and info.theme ~= nil then
+        F.apply_theme(info.theme)
+    end
+end
+
+function on_appearance_changed(theme, accent, scale_q16)
+    if theme ~= nil then
+        F.apply_theme(theme)
+    end
+end
+
+F.init_theme()
 F.apply_zoom_classes()
 F.update_zoom_ui()
 F.update_undo_ui()

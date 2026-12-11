@@ -35,7 +35,8 @@ header-bar {
     background: @view-bg;
     border: 1pt @border-subtle;
     border-radius: 4pt;
-    inner-highlight: 1pt @inner-highlight;
+    inner-highlight: 1pt @entry-inset-shadow;
+    shadow: 0pt 1pt 0pt @catch-light;
     overflow: clip;
 }
 
@@ -119,13 +120,21 @@ header-bar {
     border: none;
 }
 
-.loc-hint-btn {
+button.flat.loc-hint-btn {
     min-height: 20pt;
     padding: 1pt 6pt;
     font-size: 11pt;
     color: @accent-text;
     background: @accent-bg;
+    border: 1pt @accent-border;
     border-radius: 3pt;
+}
+
+button.flat.loc-hint-btn:hover,
+button.flat.loc-hint-btn:active {
+    color: @accent-text;
+    background: @accent-bg;
+    border: 1pt @accent-border;
 }
 
 .loc-action-btn {
@@ -200,9 +209,15 @@ header-bar {
 }
 
 .sidebar-list > box:checked {
+    background: @accent-bg;
+    border: 1pt @accent-border;
+    color: @accent-text;
+}
+
+.sidebar-list > box:checked:backdrop {
     background: @hover-tint;
     border: 1pt @border-subtle;
-    color: @text-primary;
+    color: @text-backdrop;
 }
 
 .sidebar-row-label {
@@ -258,26 +273,27 @@ header-bar {
     align: center;
     height: 32pt;
     min-height: 32pt;
-    padding: 0pt 2pt;
-    gap: 0pt;
-    background: @header-bg;
+    padding: 3pt 4pt;
+    gap: 2pt;
+    background: @tab-well-bg;
     border-bottom: 1pt @border-subtle;
+    inner-highlight: 1pt @entry-inset-shadow;
 }
 
 .tab-icon-btn {
-    min-width: 30pt;
-    min-height: 30pt;
-    padding: 4pt;
-    border-radius: 3pt;
+    min-width: 26pt;
+    min-height: 26pt;
+    padding: 3pt;
+    border-radius: 4pt;
 }
 
 .tab-list {
     display: flex;
     direction: row;
-    align: stretch;
-    gap: 0pt;
+    align: center;
+    gap: 2pt;
     grow: 1;
-    height: 32pt;
+    height: 26pt;
     overflow: clip;
 }
 
@@ -287,26 +303,29 @@ header-bar {
     align: center;
     gap: 4pt;
     padding: 0pt 8pt 0pt 6pt;
-    height: 32pt;
+    height: 26pt;
     min-width: 120pt;
     max-width: 220pt;
     background: transparent;
-    border-right: 1pt @border-subtle;
-    border-bottom: 1pt @border-subtle;
+    border: 1pt transparent;
+    border-radius: 4pt;
     cursor: pointer;
 }
 
 .tab-item:hover {
-    background: @hover-tint;
+    background: @tab-hover-bg;
 }
 
 .tab-active {
     background: @view-bg;
-    border-bottom: 1pt @view-bg;
+    border: 1pt @border-subtle;
+    inner-highlight: 1pt @inner-highlight;
+    shadow: 0pt 1pt 1pt @shadow-subtle;
 }
 
 .tab-active:hover {
     background: @view-bg;
+    border: 1pt @border-subtle;
 }
 
 .tab-close-btn {
@@ -345,8 +364,9 @@ header-bar {
     align: center;
     gap: 6pt;
     padding: 5pt 12pt;
-    background: @window-bg;
+    background: @sidebar-bg;
     border-bottom: 1pt @border-subtle;
+    inner-highlight: 1pt @catch-light;
 }
 
 .trash-bar-info {
@@ -405,9 +425,9 @@ header-bar {
 .tag-yellow { background: #FFE16B; color: #2B2100; border-radius: 5pt; }
 .tag-orange { background: #FFC27D; color: #2B1700; border-radius: 5pt; }
 .tag-red    { background: #FF8C82; color: #2E0806; border-radius: 5pt; }
-.tag-pink   { background: #F4679D; color: #FFFFFF; border-radius: 5pt; }
+.tag-pink   { background: #BC245D; color: #FFFFFF; border-radius: 5pt; }
 .tag-purple { background: #CD9EF7; color: #231033; border-radius: 5pt; }
-.tag-brown  { background: #A3907C; color: #FFFFFF; border-radius: 5pt; }
+.tag-brown  { background: #715344; color: #FFFFFF; border-radius: 5pt; }
 .tag-slate  { background: #95A3AB; color: #161C20; border-radius: 5pt; }
 
 /* ---- Icon Grid View (6 Zoom Levels, Top-Start Selection Badge, Tight 5pt Label Pill) ---- */
@@ -505,8 +525,9 @@ header-bar {
     height: 28pt;
     min-height: 28pt;
     padding: 0pt 14pt;
-    background: @window-bg;
+    background: @sidebar-bg;
     border-bottom: 1pt @border-subtle;
+    inner-highlight: 1pt @catch-light;
 }
 
 .col-hdr-cell {
@@ -832,9 +853,10 @@ header-bar {
     padding: 4pt 12pt;
     margin: 0pt 0pt 10pt 0pt;
     max-width: 560pt;
-    background: @window-bg;
+    background: @sidebar-bg;
     border: 1pt @border-subtle;
     border-radius: 12pt;
+    inner-highlight: 1pt @catch-light;
     shadow: 0pt 2pt 6pt @shadow-subtle;
 }
 
@@ -865,10 +887,10 @@ header-bar {
     padding: 10pt 12pt;
     gap: 6pt;
     background: @view-bg;
-    border: 1pt @border-subtle;
+    border: 1pt @border-strong;
     border-radius: 6pt;
     inner-highlight: 1pt @inner-highlight;
-    shadow: 0pt 4pt 14pt @shadow-elevated;
+    shadow: 0pt 2pt 6pt @shadow-subtle, 0pt 6pt 18pt @shadow-elevated;
 }
 
 .popover-btn-row {
@@ -934,9 +956,10 @@ header-bar {
     font-size: 11pt;
     font-weight: medium;
     color: @text-secondary;
-    background: @window-bg;
+    background: @tab-well-bg;
     border: 1pt @border-subtle;
     border-radius: 3pt;
+    inner-highlight: 1pt @catch-light;
     padding: 1pt 5pt;
 }
 
@@ -966,9 +989,10 @@ header-bar {
     max-height: 360pt;
     padding: 6pt;
     background: @view-bg;
-    border: 1pt @border-subtle;
+    border: 1pt @border-strong;
     border-radius: 6pt;
-    shadow: 0pt 4pt 14pt @shadow-elevated;
+    inner-highlight: 1pt @inner-highlight;
+    shadow: 0pt 2pt 6pt @shadow-subtle, 0pt 6pt 18pt @shadow-elevated;
 }
 
 .search-results-scroll {
@@ -994,6 +1018,7 @@ header-bar {
     align: center;
     gap: 8pt;
     padding: 5pt 10pt;
+    border: 1pt transparent;
     border-radius: 4pt;
     cursor: pointer;
 }
@@ -1036,10 +1061,10 @@ header-bar {
     padding: 16pt;
     gap: 10pt;
     background: @window-bg;
-    border: 1pt @border-subtle;
+    border: 1pt @border-strong;
     border-radius: 6pt;
     inner-highlight: 1pt @inner-highlight;
-    shadow: 0pt 6pt 20pt @shadow-elevated;
+    shadow: 0pt 2pt 6pt @shadow-subtle, 0pt 6pt 18pt @shadow-elevated;
 }
 
 .props-card {
@@ -1181,7 +1206,7 @@ header-bar {
 .bulk-badge-ok {
     font-size: 10pt;
     font-weight: semibold;
-    color: #206B00;
+    color: @accent-text;
 }
 
 .bulk-badge-same {

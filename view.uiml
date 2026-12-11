@@ -181,7 +181,7 @@
                                     <box id="miller-right-pane" class="miller-right-pane">
                                         <scroll-view id="miller-right-scroll" class="view" on-context-menu="on_bg_context_menu">
                                             <box id="miller-inspector" class="details-column hidden">
-                                                <box id="insp-preview-card" class="card details-preview-card checkerboard-dark">
+                                                <box id="insp-preview-card" class="card details-preview-card checkerboard-light">
                                                     <vector id="inspector-media" class="insp-media hidden" width="160" height="160"/>
                                                     <icon id="insp-icon" name="text-x-generic" size="64"/>
                                                 </box>
