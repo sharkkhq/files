@@ -2372,7 +2372,7 @@ function on_back_history_menu(nid, x, y)
         table.insert(items, { id = "b" .. tostring(step), label = t.history[i], icon = "folder-symbolic" })
         step = step + 1
     end
-    ui_show_menu(x, y, items, "on_back_history_jump")
+    ui_show_menu("btn-back", items, "on_back_history_jump", { placement = "bottom-start", offset = { 0, 4 } })
 end
 
 function on_back_history_jump(aid)
@@ -2395,7 +2395,7 @@ function on_forward_history_menu(nid, x, y)
         table.insert(items, { id = "f" .. tostring(step), label = t.history[i], icon = "folder-symbolic" })
         step = step + 1
     end
-    ui_show_menu(x, y, items, "on_forward_history_jump")
+    ui_show_menu("btn-forward", items, "on_forward_history_jump", { placement = "bottom-start", offset = { 0, 4 } })
 end
 
 function on_forward_history_jump(aid)
@@ -2594,7 +2594,7 @@ function on_open_closed_tabs_menu()
     for i = 1, math.min(#S.closed_tabs, 10) do
         table.insert(items, { id = "ct-" .. tostring(i), label = S.closed_tabs[i], icon = "folder-symbolic" })
     end
-    ui_show_menu("btn-closed-tabs", items, "on_closed_tab_restore")
+    ui_show_menu("btn-closed-tabs", items, "on_closed_tab_restore", { placement = "bottom-end", offset = { 0, 4 } })
 end
 
 function on_closed_tab_restore(aid)
@@ -2923,7 +2923,7 @@ function on_item_menu_action(aid)
             local ct = C.COLOR_TAGS[i]
             table.insert(menu, { id = ct.id, label = ct.label, icon = (cur == ct.id) and "object-select-symbolic" or "tag-symbolic" })
         end
-        ui_show_menu(menu, "on_apply_color_tag")
+        ui_show_menu(menu, "on_apply_color_tag", { placement = "right-start", fallback_placements = { "left-start", "bottom-start", "top-start" }, offset = { 0, 4 } })
     elseif aid == "bookmark" then F.add_bookmark(F.join(t.path, ent.name))
     elseif aid == "copy_path" then
         local idxs, lines = F.sel_indices(t), {}
