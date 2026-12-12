@@ -868,18 +868,6 @@ button.flat.loc-hint-btn:active {
 
 /* ---- Declarative Popovers & Modals (AppMenu, SearchResults, Properties, Bulk Rename, Conflict) ---- */
 
-.app-menu-overlay {
-    display: flex;
-    direction: column;
-    align: end;
-    justify: start;
-    width: 100%;
-    height: 100%;
-    margin: 1pt 0pt 0pt 0pt;
-    padding: 4pt 8pt 0pt 0pt;
-    background: transparent;
-}
-
 .popover-card {
     display: flex;
     direction: column;

@@ -31,44 +31,44 @@
         <box class="app-body">
             <split-pane id="main-split" position="191">
                 <scroll-view id="sidebar-scroll" class="sidebar">
-                    <box id="hdr-bookmarks" class="sidebar-section-hdr" tooltip="Common places plus saved folders" on-click="on_toggle_bookmarks_section">
+                    <box id="hdr-bookmarks" class="sidebar-section-hdr" tooltip="Common places plus saved folders" tooltip-placement="right" on-click="on_toggle_bookmarks_section">
                         <label class="sidebar-heading">Bookmarks</label>
                         <icon id="chev-bookmarks" name="pan-down-symbolic" size="12"/>
                     </box>
                     <box id="bookmarks-group" class="sidebar-group">
                         <list-box id="places-list" class="sidebar-list">
-                            <box id="place-home" checked="true" on-click="on_place_home" on-context-menu="on_place_context">
+                            <box id="place-home" checked="true" tooltip="/Home" tooltip-placement="right" on-click="on_place_home" on-context-menu="on_place_context">
                                 <icon name="user-home-symbolic" size="16"/>
                                 <label class="sidebar-row-label">Home</label>
                             </box>
-                            <box id="place-documents" on-click="on_place_documents" on-context-menu="on_place_context">
+                            <box id="place-documents" tooltip="/Home/Documents" tooltip-placement="right" on-click="on_place_documents" on-context-menu="on_place_context">
                                 <icon name="folder-documents-symbolic" size="16"/>
                                 <label class="sidebar-row-label">Documents</label>
                             </box>
-                            <box id="place-downloads" on-click="on_place_downloads" on-context-menu="on_place_context">
+                            <box id="place-downloads" tooltip="/Home/Downloads" tooltip-placement="right" on-click="on_place_downloads" on-context-menu="on_place_context">
                                 <icon name="folder-download-symbolic" size="16"/>
                                 <label class="sidebar-row-label">Downloads</label>
                             </box>
-                            <box id="place-pictures" on-click="on_place_pictures" on-context-menu="on_place_context">
+                            <box id="place-pictures" tooltip="/Home/Pictures" tooltip-placement="right" on-click="on_place_pictures" on-context-menu="on_place_context">
                                 <icon name="folder-pictures-symbolic" size="16"/>
                                 <label class="sidebar-row-label">Pictures</label>
                             </box>
-                            <box id="place-projects" on-click="on_place_projects" on-context-menu="on_place_context">
+                            <box id="place-projects" tooltip="/Home/Projects" tooltip-placement="right" on-click="on_place_projects" on-context-menu="on_place_context">
                                 <icon name="folder-symbolic" size="16"/>
                                 <label class="sidebar-row-label">Projects</label>
                             </box>
-                            <box id="place-apps" on-click="on_place_apps" on-context-menu="on_place_context">
+                            <box id="place-apps" tooltip="/Applications" tooltip-placement="right" on-click="on_place_apps" on-context-menu="on_place_context">
                                 <icon name="application-x-executable-symbolic" size="16"/>
                                 <label class="sidebar-row-label">Applications</label>
                             </box>
-                            <box id="place-settings" on-click="on_place_settings" on-context-menu="on_place_context">
+                            <box id="place-settings" tooltip="/Settings" tooltip-placement="right" on-click="on_place_settings" on-context-menu="on_place_context">
                                 <icon name="preferences-system-symbolic" size="16"/>
                                 <label class="sidebar-row-label">Settings</label>
                             </box>
                         </list-box>
                         <list-box id="user-bookmarks-list" class="sidebar-list hidden"/>
                         <list-box id="trash-list" class="sidebar-list">
-                            <box id="place-trash" on-click="on_place_trash" on-context-menu="on_trash_sidebar_context">
+                            <box id="place-trash" tooltip="/Trash" tooltip-placement="right" on-click="on_place_trash" on-context-menu="on_trash_sidebar_context">
                                 <icon id="place-trash-icon" name="user-trash-symbolic" size="16"/>
                                 <label class="sidebar-row-label">Trash</label>
                             </box>
@@ -77,13 +77,13 @@
 
                     <box class="separator sidebar-sep"/>
 
-                    <box id="hdr-devices" class="sidebar-section-hdr" tooltip="Internal and connected storage devices" on-click="on_toggle_devices_section">
+                    <box id="hdr-devices" class="sidebar-section-hdr" tooltip="Internal and connected storage devices" tooltip-placement="right" on-click="on_toggle_devices_section">
                         <label class="sidebar-heading">Devices</label>
                         <icon id="chev-devices" name="pan-down-symbolic" size="12"/>
                     </box>
                     <box id="devices-group" class="sidebar-group">
                         <list-box id="devices-list" class="sidebar-list">
-                            <box id="place-root" class="storage-row" on-click="on_place_root" on-context-menu="on_root_sidebar_context">
+                            <box id="place-root" class="storage-row" tooltip-placement="right" on-click="on_place_root" on-context-menu="on_root_sidebar_context">
                                 <icon name="drive-harddisk-symbolic" size="16"/>
                                 <box class="storage-meta">
                                     <label class="sidebar-row-label">Ruby HD</label>
@@ -246,43 +246,41 @@
             </split-pane>
         </box>
 
-        <box id="app-menu-overlay" class="app-menu-overlay hidden" on-click="on_close_all_overlays">
-            <box id="app-menu-card" class="popover-card" on-click="on_noop">
-                <box class="linked popover-btn-row">
-                    <button id="btn-zoom-out" class="popover-seg-btn" icon="zoom-out-symbolic" tooltip="Zoom Out (Ctrl+-)" on-click="on_zoom_out"/>
-                    <button id="btn-zoom-reset" class="popover-seg-btn popover-zoom-pct" tooltip="Zoom Default (Ctrl+0)" on-click="on_zoom_reset">100%</button>
-                    <button id="btn-zoom-in" class="popover-seg-btn" icon="zoom-in-symbolic" tooltip="Zoom In (Ctrl++)" on-click="on_zoom_in"/>
+        <box id="app-menu-card" class="popover-card hidden">
+            <box class="linked popover-btn-row">
+                <button id="btn-zoom-out" class="popover-seg-btn" icon="zoom-out-symbolic" tooltip="Zoom Out (Ctrl+-)" on-click="on_zoom_out"/>
+                <button id="btn-zoom-reset" class="popover-seg-btn popover-zoom-pct" tooltip="Zoom Default (Ctrl+0)" on-click="on_zoom_reset">100%</button>
+                <button id="btn-zoom-in" class="popover-seg-btn" icon="zoom-in-symbolic" tooltip="Zoom In (Ctrl++)" on-click="on_zoom_in"/>
+            </box>
+            <box class="linked popover-btn-row">
+                <button id="btn-undo" class="popover-seg-btn" icon="edit-undo-symbolic" tooltip="No operation to undo" disabled="true" on-click="on_undo_click"/>
+                <button id="btn-redo" class="popover-seg-btn" icon="edit-redo-symbolic" tooltip="No operation to redo" disabled="true" on-click="on_redo_click"/>
+            </box>
+            <box class="separator popover-sep"/>
+            <box class="popover-switch-row">
+                <box class="popover-switch-text">
+                    <label class="popover-row-title">Double-click to Navigate</label>
+                    <label class="caption">Single-click selects folders</label>
                 </box>
-                <box class="linked popover-btn-row">
-                    <button id="btn-undo" class="popover-seg-btn" icon="edit-undo-symbolic" tooltip="No operation to undo" disabled="true" on-click="on_undo_click"/>
-                    <button id="btn-redo" class="popover-seg-btn" icon="edit-redo-symbolic" tooltip="No operation to redo" disabled="true" on-click="on_redo_click"/>
-                </box>
-                <box class="separator popover-sep"/>
-                <box class="popover-switch-row">
-                    <box class="popover-switch-text">
-                        <label class="popover-row-title">Double-click to Navigate</label>
-                        <label class="caption">Single-click selects folders</label>
-                    </box>
-                    <switch id="sw-dblclick" on-toggle="on_toggle_dblclick"/>
-                </box>
-                <box class="popover-switch-row">
-                    <label class="popover-row-title popover-grow">Sort Folders before Files</label>
-                    <switch id="sw-dirs-first" checked="true" on-toggle="on_toggle_dirs_first"/>
-                </box>
-                <box class="separator popover-sep"/>
-                <label class="popover-section-hdr">Show in View</label>
-                <box class="popover-check-row">
-                    <check-box id="chk-hidden" class="popover-grow" on-toggle="on_toggle_hidden_chk">Hidden Files</check-box>
-                    <label class="keycap">Ctrl+H</label>
-                </box>
-                <box class="popover-check-row">
-                    <check-box id="chk-preview" class="popover-grow" checked="true" on-toggle="on_toggle_preview_chk">File Preview (Column View)</check-box>
-                </box>
-                <box class="separator popover-sep"/>
-                <box class="popover-quick-row">
-                    <button id="btn-menu-new-folder" class="compact-btn popover-grow" icon="folder-new-symbolic" on-click="on_menu_new_folder">New Folder</button>
-                    <button id="btn-menu-terminal" class="compact-btn popover-grow" icon="utilities-terminal-symbolic" on-click="on_menu_terminal">Terminal</button>
-                </box>
+                <switch id="sw-dblclick" on-toggle="on_toggle_dblclick"/>
+            </box>
+            <box class="popover-switch-row">
+                <label class="popover-row-title popover-grow">Sort Folders before Files</label>
+                <switch id="sw-dirs-first" checked="true" on-toggle="on_toggle_dirs_first"/>
+            </box>
+            <box class="separator popover-sep"/>
+            <label class="popover-section-hdr">Show in View</label>
+            <box class="popover-check-row">
+                <check-box id="chk-hidden" class="popover-grow" on-toggle="on_toggle_hidden_chk">Hidden Files</check-box>
+                <label class="keycap">Ctrl+H</label>
+            </box>
+            <box class="popover-check-row">
+                <check-box id="chk-preview" class="popover-grow" checked="true" on-toggle="on_toggle_preview_chk">File Preview (Column View)</check-box>
+            </box>
+            <box class="separator popover-sep"/>
+            <box class="popover-quick-row">
+                <button id="btn-menu-new-folder" class="compact-btn popover-grow" icon="folder-new-symbolic" on-click="on_menu_new_folder">New Folder</button>
+                <button id="btn-menu-terminal" class="compact-btn popover-grow" icon="utilities-terminal-symbolic" on-click="on_menu_terminal">Terminal</button>
             </box>
         </box>
 

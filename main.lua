@@ -812,7 +812,8 @@ function F.rebuild_bookmarks()
     for i = 1, #S.bookmarks do
         local bm = S.bookmarks[i]
         local nid = ui_add("user-bookmarks-list", {
-            tag = "box", id = "ubm-" .. tostring(i), checked = (cur == bm.path), tooltip = bm.path,
+            tag = "box", id = "ubm-" .. tostring(i), checked = (cur == bm.path),
+            tooltip = bm.path, tooltip_placement = "right",
             on_click = "on_user_bookmark_click", on_context_menu = "on_user_bookmark_context",
         })
         if nid ~= nil then
@@ -1209,7 +1210,7 @@ end
 
 function F.close_overlays()
     S.overlay = nil
-    ui_add_class("app-menu-overlay", "hidden")
+    ui_hide_popover()
     ui_add_class("search-popover-overlay", "hidden")
     ui_add_class("props-overlay", "hidden")
     ui_add_class("bulk-rename-overlay", "hidden")
@@ -1220,7 +1221,6 @@ end
 
 function F.open_overlay(which)
     F.close_overlays()
-    S.overlay = which
     if which == "app_menu" then
         F.update_zoom_ui()
         F.update_undo_ui()
@@ -1228,8 +1228,11 @@ function F.open_overlay(which)
         ui_set_checked("sw-dirs-first", S.sort_dirs_first)
         ui_set_checked("chk-hidden", S.show_hidden)
         ui_set_checked("chk-preview", S.show_preview)
-        ui_remove_class("app-menu-overlay", "hidden")
-    elseif which == "search" then ui_remove_class("search-popover-overlay", "hidden")
+        ui_show_popover("app-menu-card", "btn-menu", { placement = "bottom-end", offset = { 0, 6 } })
+        return
+    end
+    S.overlay = which
+    if which == "search" then ui_remove_class("search-popover-overlay", "hidden")
     elseif which == "props" then ui_remove_class("props-overlay", "hidden")
     elseif which == "bulk_rename" then ui_remove_class("bulk-rename-overlay", "hidden")
     elseif which == "conflict" then ui_remove_class("conflict-overlay", "hidden") end
@@ -2535,7 +2538,7 @@ function on_search_result_click(nid) F.activate_search(F.parse_idx(nid, "sres-")
 
 -- AppMenu popover callbacks
 function on_toggle_app_menu()
-    if S.overlay == "app_menu" then F.close_overlays() else F.open_overlay("app_menu") end
+    F.open_overlay("app_menu")
 end
 function on_zoom_out() F.step_zoom(-1) end
 function on_zoom_in() F.step_zoom(1) end
