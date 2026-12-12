@@ -2573,7 +2573,7 @@ function on_search_result_click(nid) F.activate_search(F.parse_idx(nid, "sres-")
 
 -- AppMenu popover callbacks
 function on_toggle_app_menu()
-    if S.overlay == "app_menu" then
+    if S.overlay == "app_menu" and ui_is_popover_open() then
         F.close_overlays()
         return
     end
