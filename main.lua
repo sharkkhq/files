@@ -379,7 +379,7 @@ end
 
 function F.is_text_file(name)
     local lo = string.lower(name or "")
-    local exts = { ".lua", ".hydro", ".asm", ".toml", ".uiml", ".css", ".md", ".txt", ".vex" }
+    local exts = { ".lua", ".hydro", ".asm", ".toml", ".uiml", ".css", ".md", ".txt", ".json", ".vex" }
     for i = 1, #exts do
         if F.ends_with(lo, exts[i]) then return true end
     end
@@ -388,7 +388,20 @@ end
 
 function F.is_image(name)
     local lo = string.lower(name or "")
-    return F.ends_with(lo, ".png") or F.ends_with(lo, ".bmp") or F.ends_with(lo, ".jpg")
+    return F.ends_with(lo, ".png") or F.ends_with(lo, ".bmp") or F.ends_with(lo, ".jpg") or F.ends_with(lo, ".jpeg") or F.ends_with(lo, ".qoi")
+end
+
+function F.is_media_file(name)
+    local lo = string.lower(name or "")
+    return F.ends_with(lo, ".png") or F.ends_with(lo, ".jpg") or F.ends_with(lo, ".jpeg") or F.ends_with(lo, ".qoi") or F.ends_with(lo, ".vex") or F.ends_with(lo, ".vexb")
+end
+
+function F.open_app(bundle_path, arg)
+    if app ~= nil and app.open ~= nil then
+        app:open(bundle_path, arg)
+    else
+        ui_launch_app(bundle_path)
+    end
 end
 
 function F.is_previewable(ent)
@@ -1922,16 +1935,16 @@ function F.open_entry(ent, base_dir)
     local dir = base_dir or F.tab().path
     local fp = F.join(dir, ent.name)
     if F.is_app_bundle(ent) then
-        ui_launch_app(fp)
+        F.open_app(fp)
         ui_show_toast("Launching " .. F.entry_display_name(dir, ent))
     elseif ent.is_dir then
         F.load_dir(fp, true)
-    elseif F.is_text_file(ent.name) then
-        ui_launch_app("/Applications/Code.app")
-        ui_show_toast("Opening " .. ent.name .. " in Code")
-    elseif F.is_image(ent.name) then
-        ui_launch_app("/Applications/ImageViewer.app")
+    elseif F.is_media_file(ent.name) then
+        F.open_app("/Applications/ImageViewer.app", fp)
         ui_show_toast("Opening " .. ent.name .. " in Image Viewer")
+    elseif F.is_text_file(ent.name) then
+        F.open_app("/Applications/Code.app", fp)
+        ui_show_toast("Opening " .. ent.name .. " in Code")
     else
         ui_show_toast(ent.name .. " (" .. F.fmt_size(ent.size or 0) .. ")")
     end
@@ -2479,7 +2492,10 @@ end
 function on_crumb_menu_action(aid)
     local target = S.crumb_paths[S.ctx_crumb]
     if aid == "open_tab" and target ~= nil then F.create_tab(target)
-    elseif aid == "terminal" then ui_launch_app("/Applications/Terminal.app"); ui_show_toast("Opening Terminal in " .. F.tab().path)
+    elseif aid == "terminal" then
+        local tp = target or F.tab().path
+        F.open_app("/Applications/Terminal.app", tp)
+        ui_show_toast("Opening Terminal in " .. tp)
     else
         local sp = S.ctx_sibs[F.parse_idx(aid, "sib-")]
         if sp ~= nil then F.load_dir(sp, true) end
@@ -2578,7 +2594,7 @@ end
 function on_toggle_hidden_chk(v) S.show_hidden = (v == true); F.tab().show_hidden_override = false; F.load_dir(F.tab().path, false) end
 function on_toggle_preview_chk(v) S.show_preview = (v == true); if F.tab().view_mode == "miller" then F.update_miller_right() end end
 function on_menu_new_folder() F.close_overlays(); F.new_folder_now() end
-function on_menu_terminal() F.close_overlays(); ui_launch_app("/Applications/Terminal.app"); ui_show_toast("Opening Terminal in " .. F.tab().path) end
+function on_menu_terminal() F.close_overlays(); local tp = F.tab().path; F.open_app("/Applications/Terminal.app", tp); ui_show_toast("Opening Terminal in " .. tp) end
 
 -- TabBar callbacks
 function on_new_tab() F.create_tab("/Home") end
@@ -3008,13 +3024,13 @@ function on_bg_menu_action(aid)
     elseif aid == "hidden" then F.toggle_hidden()
     elseif aid == "refresh" then on_refresh_click()
     elseif aid == "bookmark" then F.add_bookmark(F.tab().path)
-    elseif aid == "terminal" then ui_launch_app("/Applications/Terminal.app"); ui_show_toast("Opening Terminal in " .. F.tab().path)
+    elseif aid == "terminal" then local tp = F.tab().path; F.open_app("/Applications/Terminal.app", tp); ui_show_toast("Opening Terminal in " .. tp)
     elseif aid == "props" then F.open_properties(F.tab().path) end
 end
 
 function on_insp_open() local e = S.visible[F.primary_sel()]; if e ~= nil then F.open_entry(e) end end
 function on_insp_package_contents() local t = F.tab(); local e = S.visible[F.primary_sel(t)]; if e ~= nil and e.is_dir then F.load_dir(F.join(t.path, e.name), true) end end
-function on_insp_open_code() local e = S.visible[F.primary_sel()]; if e ~= nil then ui_launch_app("/Applications/Code.app"); ui_show_toast("Opening " .. e.name .. " in Code") end end
+function on_insp_open_code() local t = F.tab(); local e = S.visible[F.primary_sel(t)]; if e ~= nil then F.open_app("/Applications/Code.app", F.join(t.path, e.name)); ui_show_toast("Opening " .. e.name .. " in Code") end end
 function on_insp_properties() F.open_properties(nil) end
 
 function on_props_tab_change(idx) ui_set_active("props-stack", (idx == 1) and "props-tab-storage" or "props-tab-general") end
@@ -3368,6 +3384,60 @@ function on_key(key, mods)
 end
 
 -- ============================================================================
+-- Drag-and-Drop (Outbound Lazy DataOffer / Path Drag & Inbound Drop)
+-- ============================================================================
+
+function on_drag_start(node_id, x_pt, y_pt)
+    if drag == nil then return end
+    local idx = F.parse_idx(node_id, "gitem-")
+    if idx < 1 then idx = F.parse_idx(node_id, "litem-") end
+    if idx < 1 then idx = F.parse_idx(node_id, "mitem-") end
+    if idx < 1 then idx = F.primary_sel() end
+    if idx < 1 or idx > #S.visible then return end
+    local t = F.tab()
+    local ent = S.visible[idx]
+    if ent == nil then return end
+    local fp = F.join(t.path, ent.name)
+    if F.is_app_bundle(ent) then
+        if drag.path ~= nil then drag:path(1, fp) end
+    elseif (not ent.is_dir) and F.is_media_file(ent.name) then
+        if drag.file ~= nil then
+            drag:file(fp, { icon = F.entry_icon(ent), label = F.entry_display_name(t.path, ent) })
+        end
+    else
+        if drag.path ~= nil then drag:path(2, fp) end
+    end
+end
+
+function on_drop(offer, x_pt, y_pt)
+    if offer == nil or offer.has == nil or offer.get == nil then return end
+    if not offer:has("ruby/file-path") then return end
+    offer:get("ruby/file-path", function(src_path, err)
+        if type(src_path) ~= "string" then return end
+        local src = F.norm_path(src_path)
+        if src == "" or src == "/" then return end
+        local t = F.tab()
+        local dst_dir = t.path
+        if t.not_found or dst_dir == "/Trash" or (not F.dir_exists(dst_dir)) then return end
+        if F.parent(src) == dst_dir then return end
+        local leaf = F.leaf(src)
+        if leaf == "" then return end
+        local is_dir = F.dir_exists(src)
+        if is_dir and F.is_descendant_or_same(src, dst_dir) then return end
+        local dst_name = F.unique_name(dst_dir, leaf, false)
+        local dst = F.join(dst_dir, dst_name)
+        if F.copy_recursive(src, dst, is_dir) then
+            F.push_undo({ kind = "copy", label = "Drop Copy", items = { { src = src, dst = dst, is_dir = is_dir } } })
+            F.load_dir(dst_dir, false, dst_name)
+            F.refresh_volume()
+            ui_show_toast("Copied " .. dst_name .. " here")
+        else
+            ui_show_toast("Could not copy \"" .. leaf .. "\"")
+        end
+    end)
+end
+
+-- ============================================================================
 -- Appearance Sync & Startup Initialization
 -- ============================================================================
 
@@ -3394,9 +3464,36 @@ function on_appearance_changed(theme, accent, scale_q16)
     end
 end
 
+function F.load_initial_dir()
+    local start_arg = nil
+    if app ~= nil and app.launch_arg ~= nil then
+        start_arg = app:launch_arg()
+    end
+    if type(start_arg) == "string" and F.trim(start_arg) ~= "" then
+        local target = F.norm_path(start_arg)
+        if F.dir_exists(target) then
+            S.tabs[1].path = target
+            S.tabs[1].history = { target }
+            S.tabs[1].hist_idx = 1
+            F.load_dir(target, false)
+            return
+        end
+        local pdir = F.parent(target)
+        local leaf = F.leaf(target)
+        if F.dir_exists(pdir) then
+            S.tabs[1].path = pdir
+            S.tabs[1].history = { pdir }
+            S.tabs[1].hist_idx = 1
+            F.load_dir(pdir, false, leaf)
+            return
+        end
+    end
+    F.load_dir("/Home", false)
+end
+
 F.init_theme()
 F.apply_zoom_classes()
 F.update_zoom_ui()
 F.update_undo_ui()
-F.load_dir("/Home", false)
+F.load_initial_dir()
 F.refresh_volume()
