@@ -6,7 +6,6 @@ local C = {
     MAX_TABS = 8,
     MAX_CLOSED_TABS = 10,
     MAX_UNDO = 10,
-    VOLUME_CAP = 16777216, -- 16 MiB GFS volume
     GRID_ZOOMS = {
         { size = 48,  pct = 75,  cols = 6, gap = 14, cls = "grid-z48"  },
         { size = 64,  pct = 100, cols = 5, gap = 17, cls = "grid-z64"  },
@@ -98,6 +97,8 @@ local S = {
     grid_lbl_nids = {},
     grid_bdg_nids = {},
     list_bdg_nids = {},
+    vol_total = 0,
+    vol_free = 0,
     vol_used = 0,
     vol_permille = 10,
 
@@ -781,13 +782,24 @@ function F.sync_trash_icon()
 end
 
 function F.refresh_volume()
-    local _, _, used = F.deep_stats("/")
+    local info = (fs_volume_info ~= nil) and fs_volume_info() or nil
+    local total = (info ~= nil and info.total_bytes ~= nil and info.total_bytes > 0) and info.total_bytes or 0
+    local free_b = (info ~= nil and info.free_bytes ~= nil) and info.free_bytes or nil
+    local used = (info ~= nil and info.used_bytes ~= nil and info.used_bytes > 0) and info.used_bytes or 0
     if used == 0 then
-        local info = fs_volume_info()
-        if info ~= nil and info.used_bytes ~= nil then used = info.used_bytes end
+        local _, _, deep_used = F.deep_stats("/")
+        used = deep_used
     end
+    if total <= 0 then
+        total = (free_b ~= nil and free_b > 0) and (used + free_b) or math.max(used, 1)
+    end
+    if free_b == nil then
+        free_b = math.max(0, total - used)
+    end
+    S.vol_total = total
+    S.vol_free = free_b
     S.vol_used = used
-    local pm = math.floor((used * 1000) / C.VOLUME_CAP)
+    local pm = math.floor((used * 1000) / total)
     if used > 0 and pm < 10 then pm = 10 end
     if pm > 1000 then pm = 1000 end
     S.vol_permille = pm
@@ -796,8 +808,7 @@ function F.refresh_volume()
     ui_remove_class("disk-usage-bar", "usage-crit")
     if pm >= 950 then ui_add_class("disk-usage-bar", "usage-crit")
     elseif pm >= 900 then ui_add_class("disk-usage-bar", "usage-warn") end
-    local free_b = math.max(0, C.VOLUME_CAP - used)
-    ui_set_tooltip("place-root", "/\n" .. F.fmt_size(free_b) .. " free\n" .. F.fmt_size(used) .. " used of " .. F.fmt_size(C.VOLUME_CAP))
+    ui_set_tooltip("place-root", "/\n" .. F.fmt_size(free_b) .. " free\n" .. F.fmt_size(used) .. " used of " .. F.fmt_size(total))
     F.sync_trash_icon()
 end
 
@@ -1228,6 +1239,7 @@ function F.open_overlay(which)
         ui_set_checked("sw-dirs-first", S.sort_dirs_first)
         ui_set_checked("chk-hidden", S.show_hidden)
         ui_set_checked("chk-preview", S.show_preview)
+        S.overlay = "app_menu"
         ui_show_popover("app-menu-card", "btn-menu", { placement = "bottom-end", offset = { 0, 6 } })
         return
     end
@@ -1581,6 +1593,7 @@ function F.sync_sel_visuals()
 end
 
 function F.select_one(idx)
+    if S.overlay == "app_menu" then S.overlay = nil end
     local t = F.tab()
     t.selected = {}
     if idx >= 1 and idx <= #S.visible then
@@ -1593,6 +1606,7 @@ function F.select_one(idx)
 end
 
 function F.toggle_sel(idx)
+    if S.overlay == "app_menu" then S.overlay = nil end
     local t = F.tab()
     if idx < 1 or idx > #S.visible then return end
     t.selected[idx] = (not t.selected[idx]) and true or nil
@@ -1615,6 +1629,7 @@ end
 -- ============================================================================
 
 function F.load_dir(path, push_hist, select_name)
+    if S.overlay == "app_menu" then S.overlay = nil end
     local t = F.tab()
     local prev = t.path
     local target = F.norm_path(path, prev)
@@ -1645,11 +1660,13 @@ function F.load_dir(path, push_hist, select_name)
     F.update_view_switcher()
     F.update_places(target)
     F.rebuild_tabs()
-    ui_scroll_to("grid-scroll", 0)
-    ui_scroll_to("list-scroll", 0)
-    ui_scroll_to("miller-parent-scroll", 0)
-    ui_scroll_to("miller-left-scroll", 0)
-    ui_scroll_to("miller-right-scroll", 0)
+    if target ~= prev then
+        ui_scroll_to("grid-scroll", 0)
+        ui_scroll_to("list-scroll", 0)
+        ui_scroll_to("miller-parent-scroll", 0)
+        ui_scroll_to("miller-left-scroll", 0)
+        ui_scroll_to("miller-right-scroll", 0)
+    end
 
     if not exists then
         S.raw_entries, S.visible, S.hidden_only = {}, {}, false
@@ -2281,7 +2298,9 @@ function F.open_properties(custom_path)
             else
                 ui_remove_class("props-usage-box", "hidden")
                 ui_set_value("props-usage-bar", S.vol_permille)
-                ui_set_text("props-usage-caption", F.fmt_size(math.max(0, C.VOLUME_CAP - S.vol_used)) .. " free out of " .. F.fmt_size(C.VOLUME_CAP))
+                local vol_tot = (S.vol_total > 0) and S.vol_total or math.max(S.vol_used, 1)
+                local vol_free = (S.vol_total > 0) and S.vol_free or math.max(0, vol_tot - S.vol_used)
+                ui_set_text("props-usage-caption", F.fmt_size(vol_free) .. " free out of " .. F.fmt_size(vol_tot))
                 ui_set_text("props-obj-kind", it.is_vol and "Root Directory (GFS)" or "Directory Inode (GFS)")
                 ui_set_text("props-isolation", "Scoped handle traversal")
             end
@@ -2486,8 +2505,8 @@ function on_accept_completion()
         S.path_text = S.path_comp
         ui_set_value("path-input", S.path_text)
         F.update_completion(S.path_text)
-        ui_focus("path-input")
     end
+    ui_focus("path-input")
 end
 
 function on_path_submit(text)
@@ -2538,6 +2557,10 @@ function on_search_result_click(nid) F.activate_search(F.parse_idx(nid, "sres-")
 
 -- AppMenu popover callbacks
 function on_toggle_app_menu()
+    if S.overlay == "app_menu" then
+        F.close_overlays()
+        return
+    end
     F.open_overlay("app_menu")
 end
 function on_zoom_out() F.step_zoom(-1) end
@@ -3004,12 +3027,44 @@ function on_props_name_submit(text)
     if nn == S.props_orig then return end
     if F.find_in_dir(S.props_dir, nn) ~= nil then ui_show_toast("An item named \"" .. nn .. "\" already exists"); return end
     local it = S.props_items[1]
+    local old_path = it.full_path
     local dst = F.join(S.props_dir, nn)
-    if fs_rename(it.full_path, dst) then
-        F.push_undo({ kind = "rename", label = "Rename", old_path = it.full_path, new_path = dst })
+    if fs_rename(old_path, dst) then
+        F.push_undo({ kind = "rename", label = "Rename", old_path = old_path, new_path = dst })
+        local old_prefix = old_path .. "/"
+        local moved_tags = {}
+        for k, v in pairs(S.color_tags) do
+            if k == old_path then
+                moved_tags[k] = { dst, v }
+            elseif F.starts_with(k, old_prefix) then
+                moved_tags[k] = { dst .. string.sub(k, #old_path + 1), v }
+            end
+        end
+        for k, pair in pairs(moved_tags) do
+            S.color_tags[k] = nil
+            S.color_tags[pair[1]] = pair[2]
+        end
+        local cur_tab = F.tab()
+        local renamed_open_dir = (cur_tab.path == old_path) or F.starts_with(cur_tab.path, old_prefix)
+        for ti = 1, #S.tabs do
+            local tb = S.tabs[ti]
+            if tb.path == old_path then
+                tb.path = dst
+            elseif F.starts_with(tb.path, old_prefix) then
+                tb.path = dst .. string.sub(tb.path, #old_path + 1)
+            end
+            for hi = 1, #tb.history do
+                local hp = tb.history[hi]
+                if hp == old_path then
+                    tb.history[hi] = dst
+                elseif F.starts_with(hp, old_prefix) then
+                    tb.history[hi] = dst .. string.sub(hp, #old_path + 1)
+                end
+            end
+        end
         it.full_path, it.name, S.props_orig = dst, nn, nn
         ui_set_text("props-location", dst)
-        F.load_dir(F.tab().path, false, nn)
+        F.load_dir(cur_tab.path, false, renamed_open_dir and nil or nn)
         local disp = S.props_is_app and F.entry_display_name(S.props_dir, it) or nn
         ui_show_toast("Renamed to \"" .. disp .. "\"")
     end
@@ -3032,20 +3087,86 @@ function on_bulk_seq_start(v)     S.bulk_seq_start = v or 1; F.update_bulk_previ
 
 function on_bulk_apply()
     if S.bulk_err then return end
-    local done = {}
+    local work = {}
+    local used_tmp = {}
     for i = 1, #S.bulk_plan do
         local p = S.bulk_plan[i]
-        if p.status == "VALID" and p.old_path ~= p.new_path and fs_rename(p.old_path, p.new_path) then
-            if S.color_tags[p.old_path] ~= nil then S.color_tags[p.new_path] = S.color_tags[p.old_path]; S.color_tags[p.old_path] = nil end
-            table.insert(done, { old_path = p.old_path, new_path = p.new_path })
+        if p.status == "VALID" and p.old_path ~= p.new_path then
+            local dir = F.parent(p.old_path)
+            local leaf = F.leaf(p.old_path)
+            local nonce = 0
+            local tmp_name = ".__ruby_ren_" .. tostring(i) .. "_" .. leaf
+            while used_tmp[tmp_name] or F.find_in_dir(dir, tmp_name) ~= nil do
+                nonce = nonce + 1
+                tmp_name = ".__ruby_ren_" .. tostring(i) .. "_" .. tostring(nonce) .. "_" .. leaf
+            end
+            used_tmp[tmp_name] = true
+            table.insert(work, { old_path = p.old_path, new_path = p.new_path, tmp_path = F.join(dir, tmp_name) })
         end
     end
-    F.close_overlays()
-    if #done > 0 then
-        F.push_undo({ kind = "bulk_rename", label = "Bulk Rename", pairs = done })
-        F.load_dir(F.tab().path, false)
-        ui_show_toast("Renamed " .. F.fmt_items(#done))
+    if #work == 0 then
+        F.close_overlays()
+        return
     end
+
+    -- Phase 1: stage all sources to unique temporary names so overlapping/cyclic renames succeed
+    local staged = {}
+    for i = 1, #work do
+        local w = work[i]
+        if fs_rename(w.old_path, w.tmp_path) then
+            table.insert(staged, w)
+        else
+            for j = #staged, 1, -1 do
+                fs_rename(staged[j].tmp_path, staged[j].old_path)
+            end
+            F.close_overlays()
+            F.load_dir(F.tab().path, false)
+            ui_show_toast("Bulk rename failed; changes reverted")
+            return
+        end
+    end
+
+    -- Phase 2: commit all staged temporary names to their final targets (rollback on failure)
+    local done = {}
+    for i = 1, #staged do
+        local w = staged[i]
+        if fs_rename(w.tmp_path, w.new_path) then
+            table.insert(done, { old_path = w.old_path, new_path = w.new_path, tmp_path = w.tmp_path })
+        else
+            for j = #done, 1, -1 do
+                fs_rename(done[j].new_path, done[j].tmp_path)
+            end
+            for j = #staged, 1, -1 do
+                fs_rename(staged[j].tmp_path, staged[j].old_path)
+            end
+            F.close_overlays()
+            F.load_dir(F.tab().path, false)
+            ui_show_toast("Bulk rename failed; changes reverted")
+            return
+        end
+    end
+
+    -- Snapshot and migrate color tags after all renames succeed
+    local tag_snap = {}
+    local undo_pairs = {}
+    for i = 1, #done do
+        local old_p = done[i].old_path
+        if S.color_tags[old_p] ~= nil then
+            tag_snap[i] = S.color_tags[old_p]
+            S.color_tags[old_p] = nil
+        end
+        table.insert(undo_pairs, { old_path = old_p, new_path = done[i].new_path })
+    end
+    for i = 1, #done do
+        if tag_snap[i] ~= nil then
+            S.color_tags[done[i].new_path] = tag_snap[i]
+        end
+    end
+
+    F.close_overlays()
+    F.push_undo({ kind = "bulk_rename", label = "Bulk Rename", pairs = undo_pairs })
+    F.load_dir(F.tab().path, false)
+    ui_show_toast("Renamed " .. F.fmt_items(#done))
 end
 
 function on_conflict_rename_input(t) S.conflict_name = t or "" end
@@ -3136,6 +3257,8 @@ function on_key(key, mods)
         elseif key == "enter" then F.activate_search(S.search_cur); return end
     end
 
+    if S.overlay ~= nil or S.prompt_mode ~= nil then return end
+
     if alt and (not ctrl) then
         if key == "left" then on_nav_back()
         elseif key == "right" then on_nav_forward()
@@ -3205,7 +3328,6 @@ function on_key(key, mods)
         return
     end
 
-    if S.overlay ~= nil or S.prompt_mode ~= nil then return end
     local t, total = F.tab(), #S.visible
 
     if key == "f5" then on_refresh_click()
