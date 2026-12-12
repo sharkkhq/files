@@ -60,7 +60,7 @@ local S = {
     sort_by = "name",           -- "name" | "size" | "type" | "kind"
     sort_asc = true,
     sort_dirs_first = true,
-    singleclick_select = false, -- false = elementary default (single-click folders)
+    singleclick_select = true,  -- true = double-click to navigate folders (single-click selects)
     show_preview = true,
     bm_expanded = true,
     dev_expanded = true,

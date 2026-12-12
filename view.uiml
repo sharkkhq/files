@@ -262,7 +262,7 @@
                     <label class="popover-row-title">Double-click to Navigate</label>
                     <label class="caption">Single-click selects folders</label>
                 </box>
-                <switch id="sw-dblclick" on-toggle="on_toggle_dblclick"/>
+                <switch id="sw-dblclick" checked="true" on-toggle="on_toggle_dblclick"/>
             </box>
             <box class="popover-switch-row">
                 <label class="popover-row-title popover-grow">Sort Folders before Files</label>
