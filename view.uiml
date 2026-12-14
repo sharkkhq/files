@@ -125,7 +125,7 @@
                                         <label id="grid-empty-sub" class="caption empty-sub">Right-click or press Ctrl+Shift+N to create a folder.</label>
                                         <button id="btn-grid-show-hidden" class="compact-btn hidden" on-click="on_toggle_folder_hidden">Show</button>
                                     </box>
-                                    <grid id="icon-grid" class="icon-grid grid-z64 grid-cols-5" columns="5" gap="17"/>
+                                    <grid id="icon-grid" class="icon-grid grid-z64 grid-cols-6" columns="6" gap="8"/>
                                 </scroll-view>
                             </box>
 

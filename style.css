@@ -438,29 +438,30 @@ button.flat.loc-hint-btn:active {
 
 .icon-grid {
     display: grid;
-    padding: 12pt;
+    padding: 8pt;
 }
 
-.grid-z48  { grid-columns: repeat(6, 1fr); gap: 14pt; }
-.grid-z64  { grid-columns: repeat(5, 1fr); gap: 17pt; }
-.grid-z96  { grid-columns: repeat(4, 1fr); gap: 24pt; }
-.grid-z128 { grid-columns: repeat(3, 1fr); gap: 28pt; }
-.grid-z192 { grid-columns: repeat(2, 1fr); gap: 36pt; }
-.grid-z256 { grid-columns: repeat(2, 1fr); gap: 40pt; }
+.grid-z48  { grid-columns: repeat(7, 1fr); gap: 6pt; }
+.grid-z64  { grid-columns: repeat(6, 1fr); gap: 8pt; }
+.grid-z96  { grid-columns: repeat(5, 1fr); gap: 12pt; }
+.grid-z128 { grid-columns: repeat(4, 1fr); gap: 16pt; }
+.grid-z192 { grid-columns: repeat(3, 1fr); gap: 20pt; }
+.grid-z256 { grid-columns: repeat(2, 1fr); gap: 24pt; }
 
 .grid-cols-2 { grid-columns: repeat(2, 1fr); }
 .grid-cols-3 { grid-columns: repeat(3, 1fr); }
 .grid-cols-4 { grid-columns: repeat(4, 1fr); }
 .grid-cols-5 { grid-columns: repeat(5, 1fr); }
 .grid-cols-6 { grid-columns: repeat(6, 1fr); }
+.grid-cols-7 { grid-columns: repeat(7, 1fr); }
 
 .grid-item {
     display: flex;
     direction: column;
     align: center;
     justify: start;
-    gap: 5pt;
-    padding: 4pt 4pt 6pt 4pt;
+    gap: 3pt;
+    padding: 4pt 3pt;
     border-radius: 6pt;
     border: 1pt transparent;
     overflow: clip;
@@ -507,9 +508,9 @@ button.flat.loc-hint-btn:active {
     color: @text-primary;
     text-align: center;
     text-overflow: wrap;
-    padding: 2pt 6pt;
+    padding: 1pt 5pt;
     max-width: 100%;
-    max-height: 36pt;
+    max-height: 34pt;
     border-radius: 5pt;
 }
 

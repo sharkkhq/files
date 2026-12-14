@@ -7,12 +7,12 @@ local C = {
     MAX_CLOSED_TABS = 10,
     MAX_UNDO = 10,
     GRID_ZOOMS = {
-        { size = 48,  pct = 75,  cols = 6, gap = 14, cls = "grid-z48"  },
-        { size = 64,  pct = 100, cols = 5, gap = 17, cls = "grid-z64"  },
-        { size = 96,  pct = 150, cols = 4, gap = 24, cls = "grid-z96"  },
-        { size = 128, pct = 200, cols = 3, gap = 28, cls = "grid-z128" },
-        { size = 192, pct = 300, cols = 2, gap = 36, cls = "grid-z192" },
-        { size = 256, pct = 400, cols = 2, gap = 40, cls = "grid-z256" },
+        { size = 48,  pct = 75,  cols = 7, gap = 6,  cls = "grid-z48"  },
+        { size = 64,  pct = 100, cols = 6, gap = 8,  cls = "grid-z64"  },
+        { size = 96,  pct = 150, cols = 5, gap = 12, cls = "grid-z96"  },
+        { size = 128, pct = 200, cols = 4, gap = 16, cls = "grid-z128" },
+        { size = 192, pct = 300, cols = 3, gap = 20, cls = "grid-z192" },
+        { size = 256, pct = 400, cols = 2, gap = 24, cls = "grid-z256" },
     },
     LIST_ZOOMS = {
         { size = 16, pct = 50,  cls = "list-z16" },
@@ -65,6 +65,7 @@ local S = {
     sort_asc = true,
     sort_dirs_first = true,
     singleclick_select = true,  -- true = double-click to navigate folders (single-click selects)
+    show_checkboxes = false,    -- optional selection checkbox circles in Grid & List views
     show_preview = true,
     default_view = "grid",      -- "grid" | "list" | "miller"
     bm_expanded = true,
@@ -73,7 +74,7 @@ local S = {
     list_zoom = 3,              -- 32pt (100%)
     miller_zoom = 3,            -- 32pt (100%)
     win_width = 1000,           -- tracked viewport width for responsive icon grid
-    grid_cols = 5,              -- active responsive column count
+    grid_cols = 6,              -- active responsive column count
 
     -- Tabs, closed-tabs stack, bookmarks, tags & trash origin map
     tabs = {
@@ -1423,19 +1424,19 @@ end
 
 function F.compute_grid_cols()
     local z = C.GRID_ZOOMS[S.grid_zoom] or C.GRID_ZOOMS[2]
-    local avail = math.max(260, (S.win_width or 1000) - 191 - 24)
-    local cell_w = math.max(96, z.size + 42)
-    local gap = z.gap or 17
+    local avail = math.max(260, (S.win_width or 1000) - 191 - 16)
+    local cell_w = math.max(82, z.size + 26)
+    local gap = z.gap or 8
     local fit = math.floor((avail + gap) / (cell_w + gap))
     local cols = math.max(2, math.min(z.cols, fit))
-    if cols > 6 then cols = 6 end
+    if cols > 7 then cols = 7 end
     return cols
 end
 
 function F.apply_zoom_classes()
     for i = 1, #C.GRID_ZOOMS do ui_remove_class("icon-grid", C.GRID_ZOOMS[i].cls) end
     ui_add_class("icon-grid", C.GRID_ZOOMS[S.grid_zoom].cls)
-    for c = 2, 6 do ui_remove_class("icon-grid", "grid-cols-" .. tostring(c)) end
+    for c = 2, 7 do ui_remove_class("icon-grid", "grid-cols-" .. tostring(c)) end
     S.grid_cols = F.compute_grid_cols()
     ui_add_class("icon-grid", "grid-cols-" .. tostring(S.grid_cols))
     for i = 1, #C.LIST_ZOOMS do ui_remove_class("file-list", C.LIST_ZOOMS[i].cls) end
@@ -1739,14 +1740,16 @@ function F.render_view()
                     on_click = "on_grid_click", on_double_click = "on_item_dblclick", on_context_menu = "on_item_context",
                 })
                 if tile ~= nil then
-                    local top = ui_add(tile, { tag = "box", class = "grid-tile-top" })
-                    if top ~= nil then
-                        S.grid_bdg_nids[i] = ui_add(top, {
-                            tag = "button", id = "gsel-" .. tostring(i),
-                            class = sel and "flat grid-sel-badge sel-badge-on" or "flat grid-sel-badge",
-                            icon = sel and "selection-checked" or "selection-add",
-                            tooltip = sel and "Deselect" or "Select", on_click = "on_badge_toggle",
-                        })
+                    if S.show_checkboxes then
+                        local top = ui_add(tile, { tag = "box", class = "grid-tile-top" })
+                        if top ~= nil then
+                            S.grid_bdg_nids[i] = ui_add(top, {
+                                tag = "button", id = "gsel-" .. tostring(i),
+                                class = sel and "flat grid-sel-badge sel-badge-on" or "flat grid-sel-badge",
+                                icon = sel and "selection-checked" or "selection-add",
+                                tooltip = sel and "Deselect" or "Select", on_click = "on_badge_toggle",
+                            })
+                        end
                     end
                     ui_add(tile, { tag = "icon", icon = F.entry_icon(ent), size = isz, class = F.trim(stc) })
                     S.grid_lbl_nids[i] = ui_add(tile, { tag = "label", class = lcls, text = disp })
@@ -1776,11 +1779,13 @@ function F.render_view()
                     on_click = "on_list_click", on_double_click = "on_item_dblclick", on_context_menu = "on_item_context",
                 })
                 if row ~= nil then
-                    S.list_bdg_nids[i] = ui_add(row, {
-                        tag = "button", id = "lsel-" .. tostring(i), class = "flat row-sel-badge",
-                        icon = sel and "selection-checked" or "selection-add",
-                        tooltip = sel and "Deselect" or "Select", on_click = "on_badge_toggle",
-                    })
+                    if S.show_checkboxes then
+                        S.list_bdg_nids[i] = ui_add(row, {
+                            tag = "button", id = "lsel-" .. tostring(i), class = "flat row-sel-badge",
+                            icon = sel and "selection-checked" or "selection-add",
+                            tooltip = sel and "Deselect" or "Select", on_click = "on_badge_toggle",
+                        })
+                    end
                     ui_add(row, { tag = "icon", icon = F.entry_icon(ent), size = isz, class = F.trim(stc) })
                     local nw = ui_add(row, { tag = "box", class = "list-name-wrap" })
                     if nw ~= nil then
@@ -3838,6 +3843,7 @@ function F.save_prefs()
             double_click_open = (S.singleclick_select == true),
             sort_dirs_first   = (S.sort_dirs_first == true),
             show_hidden       = (S.show_hidden == true),
+            show_checkboxes   = (S.show_checkboxes == true),
             show_preview      = (S.show_preview == true),
             default_view      = S.default_view or "grid",
         })
@@ -3851,6 +3857,7 @@ function F.load_prefs()
     if type(p.double_click_open) == "boolean" then S.singleclick_select = p.double_click_open end
     if type(p.sort_dirs_first) == "boolean" then S.sort_dirs_first = p.sort_dirs_first end
     if type(p.show_hidden) == "boolean" then S.show_hidden = p.show_hidden end
+    if type(p.show_checkboxes) == "boolean" then S.show_checkboxes = p.show_checkboxes end
     if type(p.show_preview) == "boolean" then S.show_preview = p.show_preview end
     if type(p.default_view) == "string" or type(p.default_view) == "number" then
         S.default_view = choice_to_view_mode(p.default_view)
@@ -3910,6 +3917,19 @@ if app and app.menu then
             F.load_dir(F.tab().path, false)
         end,
     }
+    local pref_checkboxes = {
+        key = "show_checkboxes",
+        label = "Show selection checkboxes",
+        description = "Display quick-select circle badges on items in Grid and List views",
+        type = "switch",
+        value = (S.show_checkboxes == true),
+        on_change = function(v)
+            S.show_checkboxes = (v == true)
+            F.sync_menu_and_prefs()
+            F.save_prefs()
+            F.render_view()
+        end,
+    }
     local pref_preview = {
         key = "show_preview",
         label = "File preview in Column View",
@@ -3941,13 +3961,15 @@ if app and app.menu then
         pref_dblclick.value = (S.singleclick_select == true)
         pref_dirs_first.value = (S.sort_dirs_first == true)
         pref_hidden.value = (S.show_hidden == true)
+        pref_checkboxes.value = (S.show_checkboxes == true)
         pref_preview.value = (S.show_preview == true)
         pref_default_view.value = view_mode_to_choice_idx(S.default_view)
         local vm = F.tab().view_mode
-        app:menu_set("view.hidden", { checked = (S.show_hidden == true) })
-        app:menu_set("view.grid",   { checked = (vm == "grid") })
-        app:menu_set("view.list",   { checked = (vm == "list") })
-        app:menu_set("view.miller", { checked = (vm == "miller") })
+        app:menu_set("view.hidden",     { checked = (S.show_hidden == true) })
+        app:menu_set("view.checkboxes", { checked = (S.show_checkboxes == true) })
+        app:menu_set("view.grid",       { checked = (vm == "grid") })
+        app:menu_set("view.list",       { checked = (vm == "list") })
+        app:menu_set("view.miller",     { checked = (vm == "miller") })
     end
 
     local function select_all_files()
@@ -3967,11 +3989,12 @@ if app and app.menu then
         preferences = {
             title = "Files Preferences",
             width = 480,
-            height = 460,
+            height = 500,
             items = {
                 pref_dblclick,
                 pref_dirs_first,
                 pref_hidden,
+                pref_checkboxes,
                 pref_preview,
                 pref_default_view,
             },
@@ -4187,6 +4210,17 @@ if app and app.menu then
                         shortcut = "Ctrl+H",
                         checked = (S.show_hidden == true),
                         on_action = function() F.toggle_hidden() end,
+                    },
+                    {
+                        id = "checkboxes",
+                        label = "Selection Checkboxes",
+                        checked = (S.show_checkboxes == true),
+                        on_action = function()
+                            S.show_checkboxes = not S.show_checkboxes
+                            F.sync_menu_and_prefs()
+                            F.save_prefs()
+                            F.render_view()
+                        end,
                     },
                     {
                         id = "refresh",
