@@ -3821,3 +3821,74 @@ F.update_zoom_ui()
 F.update_undo_ui()
 F.load_initial_dir()
 F.refresh_volume()
+
+-- ---- macOS Global Menu Bar for Files.app ----
+if app and app.menu then
+    app:menu({
+        preferences = {
+            title = "Files Preferences",
+            items = {
+                {
+                    key = "show_hidden",
+                    label = "Show Hidden Files",
+                    description = "Display dotfiles and hidden system entries in folder listings",
+                    type = "switch",
+                    value = (S.show_hidden == true),
+                    on_change = function(v)
+                        S.show_hidden = v
+                        app:menu_set("view.hidden", { checked = v })
+                        F.reload_current()
+                    end,
+                },
+            },
+        },
+        help = {
+            title = "Files Help",
+            sections = {
+                { heading = "Managing Applications", body = "Drag any .app bundle into /Applications to install it, or delete it to uninstall — Wingull and the Pelipper dock update in real time." },
+                { heading = "Navigation & Tabs", body = "Use Ctrl+T for a new tab, Ctrl+F to search the active folder, and Ctrl+R to refresh." },
+            },
+        },
+        standard = {
+            file = {
+                new_window = function()
+                    if app.open then app:open("/Applications/Files.app") end
+                end,
+                new_tab = function()
+                    if on_new_tab then on_new_tab() end
+                end,
+            },
+            edit = {
+                find = function() ui_focus("search-entry") end,
+            },
+            view = {
+                zoom_in = function()
+                    if on_zoom_in then on_zoom_in() end
+                end,
+                zoom_out = function()
+                    if on_zoom_out then on_zoom_out() end
+                end,
+                zoom_reset = function()
+                    if on_zoom_reset then on_zoom_reset() end
+                end,
+                refresh = function()
+                    if F.reload_current then F.reload_current() end
+                end,
+            },
+        },
+        menus = {
+            {
+                id = "go",
+                title = "Go",
+                items = {
+                    { id = "home", label = "Home", on_action = function() F.load_dir("/Home", true) end },
+                    { id = "apps", label = "Applications", on_action = function() F.load_dir("/Applications", true) end },
+                    { id = "docs", label = "Documents", on_action = function() F.load_dir("/Home/Documents", true) end },
+                    { id = "pics", label = "Pictures", on_action = function() F.load_dir("/Home/Pictures", true) end },
+                    { separator = true },
+                    { id = "trash", label = "Trash", on_action = function() F.load_dir("/Trash", true) end },
+                },
+            },
+        },
+    })
+end
