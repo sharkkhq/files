@@ -52,6 +52,10 @@ local C = {
         ["imageviewer.app"] = "multimedia-photo-viewer",
         ["photos.app"]      = "multimedia-photo-viewer",
     },
+    BINARY_EXTS = {
+        ".exe", ".png", ".jpg", ".jpeg", ".bmp", ".qoi", ".glyf", ".vexb",
+        ".bin", ".img", ".grd", ".vpk", ".elf", ".efi", ".zip", ".tar", ".gz",
+    },
 }
 
 local S = {
@@ -89,6 +93,7 @@ local S = {
     visible = {},
     hidden_only = false,
     dir_counts = {},
+    open_with_apps = nil,
     m_parent = {},
     m_parent_dir = "",
     m_right = {},
@@ -386,6 +391,279 @@ function F.is_text_file(name)
     return false
 end
 
+function F.is_binary_file(name)
+    local lo = string.lower(name or "")
+    if lo == "" then return false end
+    for i = 1, #C.BINARY_EXTS do
+        if F.ends_with(lo, C.BINARY_EXTS[i]) then return true end
+    end
+    return false
+end
+
+function F.parse_open_with_toml(bundle_path, text)
+    if type(text) ~= "string" or text == "" then return nil end
+
+    local function strip_comment(line)
+        local n, i, q = string.len(line), 1, nil
+        while i <= n do
+            local c = string.sub(line, i, i)
+            if q == nil then
+                if c == "#" then return string.sub(line, 1, i - 1) end
+                if c == "\"" or c == "'" then q = c end
+            elseif c == "\\" and q == "\"" then
+                i = i + 1
+            elseif c == q then
+                q = nil
+            end
+            i = i + 1
+        end
+        return line
+    end
+
+    local function unquote(s)
+        local t = F.trim(s)
+        local n = string.len(t)
+        if n < 2 then return nil end
+        local q = string.sub(t, 1, 1)
+        if (q ~= "\"" and q ~= "'") or string.sub(t, n, n) ~= q then return nil end
+        if q == "'" then return string.sub(t, 2, n - 1) end
+        local out, i = {}, 2
+        while i <= n - 1 do
+            local c = string.sub(t, i, i)
+            if c == "\\" and i < n - 1 then
+                table.insert(out, string.sub(t, i + 1, i + 1))
+                i = i + 2
+            else
+                table.insert(out, c)
+                i = i + 1
+            end
+        end
+        return table.concat(out)
+    end
+
+    local function has_close_bracket(s)
+        local n, i, q = string.len(s), 1, nil
+        while i <= n do
+            local c = string.sub(s, i, i)
+            if q == nil then
+                if c == "]" then return true end
+                if c == "\"" or c == "'" then q = c end
+            elseif c == "\\" and q == "\"" then
+                i = i + 1
+            elseif c == q then
+                q = nil
+            end
+            i = i + 1
+        end
+        return false
+    end
+
+    local function parse_str_array(s)
+        local arr = {}
+        local n, i = string.len(s), 1
+        while i <= n do
+            local c = string.sub(s, i, i)
+            if c == "\"" or c == "'" then
+                local q = c
+                i = i + 1
+                local parts = {}
+                while i <= n do
+                    local ch = string.sub(s, i, i)
+                    if ch == "\\" and q == "\"" and i < n then
+                        table.insert(parts, string.sub(s, i + 1, i + 1))
+                        i = i + 2
+                    elseif ch == q then
+                        i = i + 1
+                        break
+                    else
+                        table.insert(parts, ch)
+                        i = i + 1
+                    end
+                end
+                table.insert(arr, table.concat(parts))
+            else
+                i = i + 1
+            end
+        end
+        return arr
+    end
+
+    local reg = {
+        bundle = bundle_path,
+        app_name = nil,
+        label = nil,
+        menu_icon = nil,
+        folders = false,
+        bundles = false,
+        any_text_file = false,
+        extensions = {},
+        filenames = {},
+    }
+    local seen_section, in_open_with, found = false, false, false
+    local arr_key, arr_buf = nil, ""
+    local top_name = nil
+    local pos, len = 1, string.len(text)
+    while pos <= len do
+        local nl = F.find_plain(text, "\n", pos)
+        local raw_line
+        if nl ~= nil then
+            raw_line = string.sub(text, pos, nl - 1)
+            pos = nl + 1
+        else
+            raw_line = string.sub(text, pos, len)
+            pos = len + 1
+        end
+        local line = F.trim(strip_comment(raw_line))
+        if line ~= "" then
+            if arr_key ~= nil then
+                arr_buf = arr_buf .. " " .. line
+                if has_close_bracket(arr_buf) then
+                    reg[arr_key] = parse_str_array(arr_buf)
+                    arr_key, arr_buf = nil, ""
+                end
+            elseif F.starts_with(line, "[") and F.ends_with(line, "]") then
+                seen_section = true
+                local hdr = F.trim(string.sub(line, 2, string.len(line) - 1))
+                if hdr == "open_with" then
+                    in_open_with, found = true, true
+                else
+                    in_open_with = false
+                end
+            else
+                local eq = F.find_plain(line, "=", 1)
+                if eq ~= nil then
+                    local k = F.trim(string.sub(line, 1, eq - 1))
+                    local v = F.trim(string.sub(line, eq + 1, string.len(line)))
+                    if (not seen_section) and k == "name" then
+                        top_name = unquote(v)
+                    elseif in_open_with then
+                        if k == "label" then reg.label = unquote(v)
+                        elseif k == "menu_icon" then reg.menu_icon = unquote(v)
+                        elseif k == "folders" then reg.folders = (v == "true")
+                        elseif k == "bundles" then reg.bundles = (v == "true")
+                        elseif k == "any_text_file" then reg.any_text_file = (v == "true")
+                        elseif k == "extensions" or k == "filenames" then
+                            if F.starts_with(v, "[") then
+                                if has_close_bracket(v) then
+                                    reg[k] = parse_str_array(v)
+                                else
+                                    arr_key, arr_buf = k, v
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if arr_key ~= nil then reg[arr_key] = parse_str_array(arr_buf) end
+    if not found then return nil end
+    local leaf = F.leaf(bundle_path or "")
+    local fallback_name = (F.ends_with(string.lower(leaf), ".app") and string.len(leaf) > 4)
+        and string.sub(leaf, 1, string.len(leaf) - 4) or leaf
+    reg.app_name = (top_name ~= nil and top_name ~= "") and top_name or fallback_name
+    if reg.label == nil or reg.label == "" then
+        if reg.app_name == "" then return nil end
+        reg.label = "Open with " .. reg.app_name
+    end
+    if reg.menu_icon == nil or reg.menu_icon == "" then
+        reg.menu_icon = "document-open-symbolic"
+    end
+    return reg
+end
+
+function F.load_open_with_registry(force)
+    if (not force) and S.open_with_apps ~= nil then return S.open_with_apps end
+    local list = {}
+    local raw = ui_list_dir("/Applications")
+    local has_code, saw_code, any_read = false, false, false
+    local has_fs_read = (type(fs_read) == "function")
+    local has_fs_obj = (fs ~= nil and type(fs.read) == "function")
+    if raw ~= nil then
+        local bundles = {}
+        for i = 1, #raw do
+            local ent = raw[i]
+            if F.is_app_bundle(ent) and ent.name ~= nil and ent.name ~= "" then
+                table.insert(bundles, ent.name)
+            end
+        end
+        for i = 2, #bundles do
+            local key, j = bundles[i], i - 1
+            while j >= 1 and string.lower(key) < string.lower(bundles[j]) do
+                bundles[j + 1] = bundles[j]
+                j = j - 1
+            end
+            bundles[j + 1] = key
+        end
+        for i = 1, #bundles do
+            local bp = F.join("/Applications", bundles[i])
+            local is_code = (string.lower(bp) == "/applications/code.app")
+            if is_code then saw_code = true end
+            local toml_path = bp .. "/app.toml"
+            local text = nil
+            if has_fs_read then text = fs_read(toml_path)
+            elseif has_fs_obj then text = fs:read(toml_path) end
+            if type(text) == "string" and text ~= "" then
+                any_read = true
+                local reg = F.parse_open_with_toml(bp, text)
+                if reg ~= nil then
+                    table.insert(list, reg)
+                    if is_code then has_code = true end
+                end
+            end
+        end
+    end
+    if (not has_code) and (saw_code or (not any_read)) then
+        table.insert(list, {
+            bundle = "/Applications/Code.app",
+            app_name = "Code",
+            label = "Open with Code",
+            menu_icon = "accessories-text-editor-symbolic",
+            folders = true,
+            bundles = true,
+            any_text_file = true,
+            extensions = {
+                ".lua", ".hydro", ".asm", ".toml", ".uiml", ".css", ".vex", ".md", ".txt", ".json",
+                ".rs", ".py", ".js", ".ts", ".jsx", ".tsx", ".c", ".h", ".cpp", ".hpp", ".go", ".sh",
+                ".xml", ".html", ".svg", ".yaml", ".yml", ".ini", ".cfg", ".conf", ".log", ".csv",
+            },
+            filenames = { "Makefile", "Dockerfile", "README", "LICENSE", "AGENTS.md", ".gitignore", ".editorconfig" },
+        })
+    end
+    S.open_with_apps = list
+    return list
+end
+
+function F.open_with_matches(reg, ent)
+    if reg == nil or ent == nil then return false end
+    if F.is_app_bundle(ent) then return reg.bundles == true end
+    if ent.is_dir then return reg.folders == true end
+    local lo = string.lower(ent.name or "")
+    if lo == "" then return false end
+    if reg.filenames ~= nil then
+        for i = 1, #reg.filenames do
+            if lo == string.lower(reg.filenames[i]) then return true end
+        end
+    end
+    if reg.extensions ~= nil then
+        for i = 1, #reg.extensions do
+            local ext = string.lower(reg.extensions[i])
+            if ext ~= "" and F.ends_with(lo, ext) then return true end
+        end
+    end
+    if reg.any_text_file and (not F.is_binary_file(lo)) then return true end
+    return false
+end
+
+function F.find_open_with_app(bundle_path)
+    local target = string.lower(bundle_path or "")
+    local apps = F.load_open_with_registry(false)
+    for i = 1, #apps do
+        if string.lower(apps[i].bundle or "") == target then return apps[i] end
+    end
+    return nil
+end
+
 function F.is_image(name)
     local lo = string.lower(name or "")
     return F.ends_with(lo, ".png") or F.ends_with(lo, ".bmp") or F.ends_with(lo, ".jpg") or F.ends_with(lo, ".jpeg") or F.ends_with(lo, ".qoi")
@@ -603,6 +881,7 @@ function F.deep_stats(root_path)
 end
 
 function F.copy_recursive(src, dst, is_dir)
+    if F.is_descendant_or_same("/Applications", dst) then S.open_with_apps = nil end
     if not is_dir then return fs_copy(src, dst) end
     if F.is_descendant_or_same(src, dst) then return false end
     if (not F.dir_exists(dst)) and (not fs_mkdir(dst)) then return false end
@@ -632,6 +911,7 @@ function F.copy_recursive(src, dst, is_dir)
 end
 
 function F.delete_recursive(path, is_dir)
+    if F.is_descendant_or_same("/Applications", path) then S.open_with_apps = nil end
     if not is_dir then return fs_delete(path) end
     local dirs = { { path = path, depth = 0 } }
     local head, max_dirs = 1, 32
@@ -661,6 +941,7 @@ end
 
 function F.move_item(src, dst, is_dir)
     if src == dst then return true end
+    if F.is_descendant_or_same("/Applications", src) or F.is_descendant_or_same("/Applications", dst) then S.open_with_apps = nil end
     if is_dir and F.is_descendant_or_same(src, dst) then return false end
     if fs_rename(src, dst) then return true end
     if F.copy_recursive(src, dst, is_dir) then
@@ -1380,18 +1661,16 @@ function F.update_miller_right()
         else
             ui_add_class("insp-res-row", "hidden")
         end
-        if F.is_app_bundle(ent) then
-            ui_set_text("btn-insp-open", "Open")
-            ui_add_class("btn-insp-code", "hidden")
-            if ent.is_dir then ui_remove_class("btn-insp-contents", "hidden")
-            else ui_add_class("btn-insp-contents", "hidden") end
-        elseif F.is_text_file(ent.name) then
-            ui_set_text("btn-insp-open", "Open")
+        ui_set_text("btn-insp-open", "Open")
+        if F.is_app_bundle(ent) and ent.is_dir then
+            ui_remove_class("btn-insp-contents", "hidden")
+        else
             ui_add_class("btn-insp-contents", "hidden")
+        end
+        local code_reg = F.find_open_with_app("/Applications/Code.app")
+        if F.open_with_matches(code_reg, ent) then
             ui_remove_class("btn-insp-code", "hidden")
         else
-            ui_set_text("btn-insp-open", "Open")
-            ui_add_class("btn-insp-contents", "hidden")
             ui_add_class("btn-insp-code", "hidden")
         end
     end
@@ -1673,6 +1952,7 @@ function F.load_dir(path, push_hist, select_name)
     end
     local raw = ui_list_dir(target) or {}
     S.raw_entries = raw
+    if F.is_descendant_or_same("/Applications", target) then F.load_open_with_registry(true) end
     S.visible = F.filter_and_sort(raw, t.search, target, nil, t.show_hidden_override)
     S.hidden_only = (#raw > 0 and #S.visible == 0 and t.search == "")
     if select_name ~= nil then
@@ -1876,6 +2156,7 @@ function F.do_undo()
     end
     if ok then table.insert(S.redo, act); ui_show_toast("Undid " .. act.label)
     else ui_show_toast("Could not fully undo " .. act.label) end
+    S.open_with_apps = nil
     F.load_dir(F.tab().path, false)
     F.refresh_volume()
     F.update_undo_ui()
@@ -1910,6 +2191,7 @@ function F.do_redo()
     end
     if ok then table.insert(S.undo, act); ui_show_toast("Redid " .. act.label)
     else ui_show_toast("Could not fully redo " .. act.label) end
+    S.open_with_apps = nil
     F.load_dir(F.tab().path, false)
     F.refresh_volume()
     F.update_undo_ui()
@@ -2490,7 +2772,7 @@ function on_crumb_menu_action(aid)
 end
 
 function on_open_path_edit() if S.loc_mode ~= "edit" then F.set_loc_mode("edit", true) end end
-function on_refresh_click() F.load_dir(F.tab().path, false); F.refresh_volume(); ui_show_toast("Refreshed " .. F.tab().path) end
+function on_refresh_click() S.open_with_apps = nil; F.load_dir(F.tab().path, false); F.refresh_volume(); ui_show_toast("Refreshed " .. F.tab().path) end
 
 function on_path_input(text)
     S.path_text = text or ""
@@ -2902,6 +3184,21 @@ function on_item_context(nid, x, y)
     elseif sc == 1 and is_pdir then
         table.insert(items, { id = "open_tab", label = "Open in New Tab", icon = "tab-new-symbolic" })
     end
+    local ow_apps = F.load_open_with_registry(false)
+    local sel_idxs = F.sel_indices(t)
+    for ri = 1, #ow_apps do
+        local reg = ow_apps[ri]
+        local matched = false
+        for si = 1, #sel_idxs do
+            if F.open_with_matches(reg, S.visible[sel_idxs[si]]) then
+                matched = true
+                break
+            end
+        end
+        if matched then
+            table.insert(items, { id = "open_with:" .. tostring(ri), label = reg.label, icon = reg.menu_icon or "document-open-symbolic" })
+        end
+    end
     if t.path == "/Trash" then
         table.insert(items, { id = "restore", label = "Restore", icon = "edit-undo-symbolic" })
     else
@@ -2938,6 +3235,27 @@ function on_item_menu_action(aid)
     if aid == "open" then F.open_entry(ent)
     elseif aid == "package_contents" then F.load_dir(F.join(t.path, ent.name), true)
     elseif aid == "open_tab" then F.create_tab(F.join(t.path, ent.name))
+    elseif F.starts_with(aid, "open_with:") then
+        local ri = tonumber(string.sub(aid, 11, string.len(aid)))
+        local ow_apps = F.load_open_with_registry(false)
+        local reg = (ri ~= nil) and ow_apps[ri] or nil
+        if reg ~= nil then
+            local idxs = F.sel_indices(t)
+            local opened, first_name = 0, nil
+            for i = 1, #idxs do
+                local e = S.visible[idxs[i]]
+                if F.open_with_matches(reg, e) then
+                    F.open_app(reg.bundle, F.join(t.path, e.name))
+                    if first_name == nil then first_name = e.name end
+                    opened = opened + 1
+                end
+            end
+            if opened == 1 then
+                ui_show_toast("Opening " .. first_name .. " in " .. (reg.app_name or reg.label))
+            elseif opened > 1 then
+                ui_show_toast("Opening " .. F.fmt_items(opened) .. " in " .. (reg.app_name or reg.label))
+            end
+        end
     elseif aid == "restore" then on_trash_restore_action()
     elseif aid == "cut" then F.set_clipboard("cut")
     elseif aid == "copy" then F.set_clipboard("copy")
@@ -2981,7 +3299,7 @@ end
 function on_bg_context_menu(nid, x, y)
     local t = F.tab()
     local has_clip = (S.clip.mode ~= nil and #S.clip.items > 0)
-    ui_show_menu(x, y, {
+    local items = {
         { id = "new_folder", label = "New Folder", icon = "folder-new-symbolic", accel = "Ctrl+Shift+N", disabled = (t.path == "/Trash" or t.not_found) },
         { id = "new_tab", label = "New Tab", icon = "tab-new-symbolic", accel = "Ctrl+T" },
         { separator = true },
@@ -2992,9 +3310,20 @@ function on_bg_context_menu(nid, x, y)
         { id = "refresh", label = "Refresh", icon = "view-refresh-symbolic", accel = "F5" },
         { id = "bookmark", label = "Bookmark This Folder", icon = "bookmark-new-symbolic", accel = "Ctrl+D" },
         { id = "terminal", label = "Open Terminal Here", icon = "utilities-terminal-symbolic" },
-        { separator = true },
-        { id = "props", label = "Properties…", icon = "document-properties-symbolic", accel = "Alt+Enter" },
-    }, "on_bg_menu_action")
+    }
+    if (not t.not_found) and t.path ~= "/Trash" then
+        local ow_apps = F.load_open_with_registry(false)
+        local dir_ent = { name = F.leaf(t.path), is_dir = true }
+        for ri = 1, #ow_apps do
+            local reg = ow_apps[ri]
+            if F.open_with_matches(reg, dir_ent) then
+                table.insert(items, { id = "open_with:" .. tostring(ri), label = reg.label, icon = reg.menu_icon or "document-open-symbolic" })
+            end
+        end
+    end
+    table.insert(items, { separator = true })
+    table.insert(items, { id = "props", label = "Properties…", icon = "document-properties-symbolic", accel = "Alt+Enter" })
+    ui_show_menu(x, y, items, "on_bg_menu_action")
 end
 
 function on_bg_menu_action(aid)
@@ -3011,6 +3340,15 @@ function on_bg_menu_action(aid)
     elseif aid == "refresh" then on_refresh_click()
     elseif aid == "bookmark" then F.add_bookmark(F.tab().path)
     elseif aid == "terminal" then local tp = F.tab().path; F.open_app("/Applications/Terminal.app", tp); ui_show_toast("Opening Terminal in " .. tp)
+    elseif F.starts_with(aid, "open_with:") then
+        local ri = tonumber(string.sub(aid, 11, string.len(aid)))
+        local ow_apps = F.load_open_with_registry(false)
+        local reg = (ri ~= nil) and ow_apps[ri] or nil
+        if reg ~= nil then
+            local tp = F.tab().path
+            F.open_app(reg.bundle, tp)
+            ui_show_toast("Opening " .. tp .. " in " .. (reg.app_name or reg.label))
+        end
     elseif aid == "props" then F.open_properties(F.tab().path) end
 end
 
