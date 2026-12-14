@@ -843,6 +843,10 @@ button.flat.loc-hint-btn:active {
     gap: 12pt;
 }
 
+.empty-icon {
+    opacity: 0.42;
+}
+
 .empty-title {
     font-size: 20pt;
     font-weight: regular;

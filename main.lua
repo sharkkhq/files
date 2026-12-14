@@ -1717,6 +1717,9 @@ function F.close_quick_peek()
     if S.overlay == "quick_peek" then S.overlay = nil end
     ui_add_class("quick-peek-scrim", "hidden")
     ui_set_text("qp-text-body", "")
+    if type(ui_set_interval) == "function" and S.thumb_queue ~= nil and (S.thumb_q_idx or 0) < #S.thumb_queue then
+        ui_set_interval(16, "on_thumb_tick")
+    end
 end
 
 function F.update_quick_peek(idx)
@@ -1810,6 +1813,9 @@ function F.open_quick_peek()
     local idx = F.primary_sel()
     if idx < 1 or idx > #S.visible then return end
     F.close_overlays()
+    if type(ui_set_interval) == "function" and S.thumb_queue ~= nil and (S.thumb_q_idx or 0) < #S.thumb_queue then
+        ui_set_interval(0, "")
+    end
     S.qp_open = true
     S.overlay = "quick_peek"
     ui_remove_class("quick-peek-scrim", "hidden")
@@ -2195,7 +2201,7 @@ function F.render_view()
                         local vnode = ui_add(tile, {
                             tag = "vector", id = tid,
                             class = F.trim("grid-thumb hidden" .. stc),
-                            width = thumb_box, height = thumb_box,
+                            width = isz, height = isz,
                         })
                         ui_add(tile, { tag = "icon", id = iid, icon = F.entry_icon(ent), size = isz, class = F.trim(stc) })
                         if vnode ~= nil then
@@ -4081,18 +4087,27 @@ function on_key(key, mods)
 
     if S.loc_mode == "edit" then
         if key == "tab" or (ctrl and key == "space") then on_accept_completion(); return
+        elseif ctrl and key == "l" then F.set_loc_mode("crumbs", false); return
+        elseif ctrl and key == "f" then F.set_loc_mode("search", true); return
         elseif ctrl and key == "up" then
             S.path_text = F.parent(F.norm_path(S.path_text, F.tab().path))
             ui_set_value("path-input", S.path_text)
             F.update_completion(S.path_text)
             return
         elseif ctrl and key == "down" then F.set_loc_mode("crumbs", false); return end
+        return
     end
 
     if S.overlay == "search" and #S.search_res > 0 then
         if key == "down" then S.search_cur = (S.search_cur % #S.search_res) + 1; F.render_search_pop(); return
         elseif key == "up" then S.search_cur = (S.search_cur <= 1) and #S.search_res or (S.search_cur - 1); F.render_search_pop(); return
         elseif key == "enter" then F.activate_search(S.search_cur); return end
+    end
+
+    if S.loc_mode == "search" then
+        if ctrl and key == "f" and F.tab().search == "" then F.set_loc_mode("crumbs", false)
+        elseif ctrl and key == "l" then F.set_loc_mode("edit", true) end
+        return
     end
 
     if S.overlay == "quick_peek" then
