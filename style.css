@@ -333,11 +333,15 @@ button.flat.loc-hint-btn:active {
     min-height: 18pt;
     padding: 1pt;
     border-radius: 9pt;
-    opacity: 0.55;
+    opacity: 0.72;
 }
 
 .tab-item:hover > .tab-close-btn {
     opacity: 1.0;
+}
+
+.tab-item:hover > .tab-title {
+    color: @text-primary;
 }
 
 .tab-active > .tab-close-btn {
@@ -537,6 +541,11 @@ button.flat.loc-hint-btn:active {
     gap: 4pt;
     height: 24pt;
     cursor: pointer;
+}
+
+.col-hdr-cell:hover {
+    background: @hover-tint;
+    border-radius: 3pt;
 }
 
 .col-hdr-cell:hover > .col-hdr-label {
@@ -743,7 +752,7 @@ button.flat.loc-hint-btn:active {
 }
 
 .miller-chevron {
-    opacity: 0.45;
+    opacity: 0.65;
 }
 
 .details-column {
@@ -1028,7 +1037,7 @@ button.flat.loc-hint-btn:active {
     width: 100%;
     height: 100%;
     margin: 1pt 0pt 0pt 0pt;
-    background: rgba(0, 0, 0, 0.28);
+    background: rgba(0, 0, 0, 0.42);
 }
 
 .modal-card {
