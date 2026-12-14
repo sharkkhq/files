@@ -1228,3 +1228,142 @@ button.flat.loc-hint-btn:active {
     border: 1pt @border-subtle;
     border-radius: 4pt;
 }
+
+/* ---- Spring-Loaded Drop Target Highlight ---- */
+
+.drop-target-hover {
+    background: @accent-bg;
+    border: 1pt @accent;
+    border-radius: 6pt;
+}
+
+/* ---- Spacebar Quick Peek Studio Card ---- */
+
+.qp-scrim {
+    display: flex;
+    direction: column;
+    align: center;
+    justify: center;
+    width: 100%;
+    height: 100%;
+    padding: 20pt;
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.qp-card {
+    display: flex;
+    direction: column;
+    width: 580pt;
+    max-width: 94%;
+    background: @window-bg;
+    border: 1pt @border-strong;
+    border-radius: 8pt;
+    inner-highlight: 1pt @inner-highlight;
+    shadow: 0pt 4pt 12pt @shadow-subtle, 0pt 12pt 32pt @shadow-elevated;
+    overflow: clip;
+}
+
+.qp-header {
+    display: flex;
+    direction: row;
+    align: center;
+    height: 40pt;
+    min-height: 40pt;
+    padding: 0pt 10pt 0pt 12pt;
+    gap: 8pt;
+    background: @header-bg;
+    border-bottom: 1pt @border-subtle;
+}
+
+.qp-title {
+    grow: 1;
+    font-size: 13pt;
+    font-weight: semibold;
+    color: @text-primary;
+    text-overflow: ellipsis;
+}
+
+.qp-close-btn {
+    min-width: 26pt;
+    min-height: 26pt;
+    padding: 3pt;
+    border-radius: 4pt;
+}
+
+.qp-stage {
+    display: flex;
+    direction: column;
+    align: center;
+    justify: center;
+    min-height: 360pt;
+    max-height: 380pt;
+    padding: 12pt;
+    background: @view-bg;
+    overflow: clip;
+}
+
+.qp-media {
+    width: 520pt;
+    height: 340pt;
+    shrink: 0;
+}
+
+.qp-text-scroll {
+    width: 100%;
+    height: 340pt;
+    max-height: 340pt;
+    padding: 8pt 10pt;
+    background: @view-bg;
+    border: 1pt @border-subtle;
+    border-radius: 5pt;
+}
+
+.qp-code {
+    font-size: 11pt;
+    color: @text-primary;
+    text-overflow: wrap;
+}
+
+.qp-summary {
+    display: flex;
+    direction: column;
+    align: center;
+    justify: center;
+    gap: 10pt;
+    padding: 24pt;
+}
+
+.qp-summary-title {
+    text-align: center;
+    text-overflow: ellipsis;
+}
+
+.qp-summary-sub {
+    text-align: center;
+    color: @text-secondary;
+    text-overflow: wrap;
+}
+
+.qp-footer {
+    display: flex;
+    direction: row;
+    align: center;
+    justify: between;
+    height: 32pt;
+    min-height: 32pt;
+    padding: 0pt 14pt;
+    gap: 12pt;
+    background: @sidebar-bg;
+    border-top: 1pt @border-subtle;
+}
+
+.qp-meta {
+    grow: 1;
+    color: @text-secondary;
+    text-overflow: ellipsis;
+}
+
+.qp-counter {
+    shrink: 0;
+    color: @text-secondary;
+}

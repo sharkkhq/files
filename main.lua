@@ -7,7 +7,17 @@ local C = {
     MAX_CLOSED_TABS = 10,
     MAX_UNDO = 10,
     MAX_GRID_THUMBS = 24,
+    MAX_FOLDER_PEEKS = 10,
     TILT_ANGLES = { -27, -19, -11, 11, 19, 27 },
+    PLACE_PATHS = {
+        ["place-home"]      = "/Home",
+        ["place-documents"] = "/Home/Documents",
+        ["place-downloads"] = "/Home/Downloads",
+        ["place-pictures"]  = "/Home/Pictures",
+        ["place-projects"]  = "/Home/Projects",
+        ["place-apps"]      = "/Applications",
+        ["place-settings"]  = "/Settings",
+    },
     GRID_ZOOMS = {
         { size = 48,  pct = 75,  cols = 7, gap = 6,  cls = "grid-z48"  },
         { size = 64,  pct = 100, cols = 6, gap = 8,  cls = "grid-z64"  },
@@ -63,13 +73,14 @@ local C = {
 local S = {
     -- Preferences & zoom levels
     show_hidden = false,
-    sort_by = "name",           -- "name" | "size" | "type"
+    sort_by = "name",           -- "name" | "size" | "type" | "color" | "orientation"
     sort_asc = true,
     sort_dirs_first = true,
     singleclick_select = true,  -- true = double-click to navigate folders (single-click selects)
     show_checkboxes = false,    -- optional selection checkbox circles in Grid & List views
     show_preview = true,
     tilted_previews = true,     -- subtle organic tilt on Grid View photo & artwork frames
+    ajar_folders = true,        -- peeking media previews inside Grid View folders
     default_view = "grid",      -- "grid" | "list" | "miller"
     bm_expanded = true,
     dev_expanded = true,
@@ -107,10 +118,17 @@ local S = {
     grid_lbl_nids = {},
     grid_bdg_nids = {},
     grid_media_nodes = {},
+    folder_peek_cache = {},
+    media_meta = {},
     thumb_queue = {},
     thumb_q_idx = 0,
     thumb_gen = 0,
     list_bdg_nids = {},
+    qp_open = false,
+    qp_idx = 0,
+    spring_target_nid = nil,
+    spring_target_path = nil,
+    spring_armed = false,
     vol_total = 0,
     vol_free = 0,
     vol_used = 0,
@@ -689,6 +707,91 @@ function F.is_thumb_media(ent)
     return F.is_media_file(ent.name)
 end
 
+function F.probe_folder_media(fp)
+    if type(fp) ~= "string" or fp == "" then return false end
+    local lo = string.lower(fp)
+    if fp == "/Applications" or fp == "/Trash" or fp == "/System"
+        or F.starts_with(fp, "/Applications/") or F.starts_with(fp, "/Trash/") or F.starts_with(fp, "/System/")
+        or F.ends_with(lo, ".app") then
+        return false
+    end
+    local cached = S.folder_peek_cache[fp]
+    if cached ~= nil then return cached end
+    local raw = (type(fs_list) == "function") and fs_list(fp) or ui_list_dir(fp)
+    if type(raw) ~= "table" or #raw == 0 then
+        S.folder_peek_cache[fp] = false
+        return false
+    end
+    local found = {}
+    local lim = math.min(#raw, 32)
+    for i = 1, lim do
+        local ce = raw[i]
+        if ce ~= nil and (not F.is_hidden(ce.name)) and F.is_thumb_media(ce) then
+            found[#found + 1] = F.join(fp, ce.name)
+            if #found >= 2 then break end
+        end
+    end
+    if #found > 0 then
+        S.folder_peek_cache[fp] = found
+        return found
+    end
+    S.folder_peek_cache[fp] = false
+    return false
+end
+
+function F.set_as_wallpaper(fp)
+    if type(ui_set_wallpaper) == "function" and ui_set_wallpaper(fp, "zoom") then
+        ui_show_toast("Desktop wallpaper updated")
+    else
+        ui_show_toast("Could not update wallpaper")
+    end
+end
+
+function F.rgb_to_color_key(r, g, b)
+    if r == nil or g == nil or b == nil then return 9, 0 end
+    local rf, gf, bf = r / 255.0, g / 255.0, b / 255.0
+    local mx = math.max(rf, math.max(gf, bf))
+    local mn = math.min(rf, math.min(gf, bf))
+    local d = mx - mn
+    local l = (mx + mn) * 0.5
+    local s = 0.0
+    if d > 0.00001 then
+        s = (l > 0.5) and (d / (2.0 - mx - mn)) or (d / (mx + mn))
+    end
+    if l < 0.11 or (l > 0.93 and s < 0.18) or s < 0.12 then
+        return 8, -l
+    end
+    local h = 0.0
+    if mx == rf then
+        h = ((gf - bf) / d) * 60.0
+        if h < 0.0 then h = h + 360.0 end
+    elseif mx == gf then
+        h = (((bf - rf) / d) + 2.0) * 60.0
+    else
+        h = (((rf - gf) / d) + 4.0) * 60.0
+    end
+    local hrot = (h + 15.0) % 360.0
+    local bucket
+    if hrot < 30.0 then bucket = 0
+    elseif hrot < 60.0 then bucket = 1
+    elseif hrot < 90.0 then bucket = 2
+    elseif hrot < 165.0 then bucket = 3
+    elseif hrot < 210.0 then bucket = 4
+    elseif hrot < 270.0 then bucket = 5
+    elseif hrot < 315.0 then bucket = 6
+    else bucket = 7 end
+    return bucket, hrot
+end
+
+function F.orientation_key(w, h)
+    if w == nil or h == nil or w <= 0 or h <= 0 then return 4 end
+    local ratio = w / h
+    if ratio > 2.05 then return 0 end
+    if ratio >= 1.08 then return 1 end
+    if ratio > 0.92 then return 2 end
+    return 3
+end
+
 function F.compute_tilt_deg10(name, prev_sign, zoom_idx)
     local lo = string.lower(name or "")
     local h = 2166136261
@@ -1034,6 +1137,26 @@ function F.entry_before(a, b, base_dir, allow_h)
     elseif S.sort_by == "type" then
         local ta, tb = string.lower(F.entry_kind(a)), string.lower(F.entry_kind(b))
         cmp = (ta < tb) and -1 or ((ta > tb) and 1 or 0)
+    elseif S.sort_by == "color" then
+        local ma = S.media_meta[F.join(base_dir, a.name)]
+        local mb = S.media_meta[F.join(base_dir, b.name)]
+        local ba, sa = 9, 0
+        if ma ~= nil and ma.r ~= nil then ba, sa = F.rgb_to_color_key(ma.r, ma.g, ma.b) end
+        local bb, sb = 9, 0
+        if mb ~= nil and mb.r ~= nil then bb, sb = F.rgb_to_color_key(mb.r, mb.g, mb.b) end
+        if (ba == 9) ~= (bb == 9) then return ba ~= 9 end
+        if ba ~= bb then
+            cmp = (ba < bb) and -1 or 1
+        elseif sa ~= sb then
+            cmp = (sa < sb) and -1 or 1
+        end
+    elseif S.sort_by == "orientation" then
+        local ma = S.media_meta[F.join(base_dir, a.name)]
+        local mb = S.media_meta[F.join(base_dir, b.name)]
+        local oa = (ma ~= nil) and F.orientation_key(ma.w, ma.h) or 4
+        local ob = (mb ~= nil) and F.orientation_key(mb.w, mb.h) or 4
+        if (oa == 4) ~= (ob == 4) then return oa ~= 4 end
+        cmp = (oa < ob) and -1 or ((oa > ob) and 1 or 0)
     end
     if cmp == 0 then cmp = F.cmp_names(F.entry_display_name(base_dir, a), F.entry_display_name(base_dir, b)) end
     if S.sort_asc then return cmp < 0 end
@@ -1442,28 +1565,26 @@ function F.update_status_pill()
     local msg = ""
     if sc == 1 then
         local ent = S.visible[idxs[1]]
-        local disp = F.entry_display_name(t.path, ent)
-        if F.is_app_bundle(ent) then
-            msg = disp .. " — Application"
-        elseif ent.is_dir then
+        local fp = F.join(t.path, ent.name)
+        if F.is_plain_dir(ent) then
             local allow_h = S.show_hidden or t.show_hidden_override or (t.path == "/Trash")
-            msg = disp .. " — Folder (" .. F.fmt_items(F.child_count(F.join(t.path, ent.name), allow_h)) .. ")"
+            local cnt = F.child_count(fp, allow_h)
+            msg = "1 folder · " .. F.fmt_items(cnt)
         else
-            msg = disp .. " — " .. F.entry_kind(ent) .. " (" .. F.fmt_size(ent.size or 0) .. ")"
+            local meta = S.media_meta[fp]
+            if (not ent.is_dir) and F.is_thumb_media(ent) and meta ~= nil and meta.w and meta.h then
+                msg = "1 item · " .. tostring(meta.w) .. " × " .. tostring(meta.h) .. " · " .. F.fmt_size(ent.size or 0)
+            else
+                msg = "1 item · " .. F.entry_kind(ent) .. " · " .. F.fmt_size(ent.size or 0)
+            end
         end
     else
-        local dirs, files, bytes = 0, 0, 0
+        local total_sz = 0
         for i = 1, sc do
             local ent = S.visible[idxs[i]]
-            if F.is_plain_dir(ent) then dirs = dirs + 1 else files = files + 1; bytes = bytes + (ent.size or 0) end
+            if not F.is_plain_dir(ent) then total_sz = total_sz + (ent.size or 0) end
         end
-        if dirs > 0 and files > 0 then
-            msg = tostring(dirs) .. " folders and " .. tostring(files) .. " files selected (" .. F.fmt_size(bytes) .. ")"
-        elseif dirs > 0 then
-            msg = tostring(dirs) .. " folders selected"
-        else
-            msg = tostring(files) .. " files selected (" .. F.fmt_size(bytes) .. ")"
-        end
+        msg = F.fmt_items(sc) .. " · " .. F.fmt_size(total_sz)
     end
     ui_set_text("floating-status-text", msg)
     ui_remove_class("floating-status-pill", "hidden")
@@ -1551,7 +1672,152 @@ function F.update_undo_ui()
     ui_set_tooltip("btn-redo", r ~= nil and ("Redo " .. r.label .. " (Ctrl+Shift+Z)") or "Nothing to redo")
 end
 
+function F.read_file_text(fp)
+    if type(fs_read) == "function" then return fs_read(fp) end
+    if fs ~= nil and type(fs.read) == "function" then return fs:read(fp) end
+    return nil
+end
+
+function F.qp_extract_snippet(text)
+    if type(text) ~= "string" then return "", 0 end
+    local len = string.len(text)
+    if len == 0 then return "", 0 end
+    local total_lines = 1
+    for i = 1, len do
+        if string.sub(text, i, i) == "\n" then total_lines = total_lines + 1 end
+    end
+    local cap = math.min(len, 4096)
+    local out = {}
+    local pos, shown = 1, 0
+    while pos <= cap and shown < 48 do
+        local nl = F.find_plain(text, "\n", pos)
+        if nl == nil or nl > cap then
+            table.insert(out, string.sub(text, pos, cap))
+            shown = shown + 1
+            break
+        else
+            table.insert(out, string.sub(text, pos, nl - 1))
+            pos = nl + 1
+            shown = shown + 1
+        end
+    end
+    local snip = table.concat(out, "\n")
+    if cap < len or total_lines > 48 then
+        snip = snip .. "\n…"
+    end
+    return snip, total_lines
+end
+
+function F.close_quick_peek()
+    if S.qp_open and type(ui_load_media) == "function" then
+        ui_load_media("quick-peek-media", "")
+    end
+    S.qp_open = false
+    S.qp_idx = 0
+    if S.overlay == "quick_peek" then S.overlay = nil end
+    ui_add_class("quick-peek-scrim", "hidden")
+    ui_set_text("qp-text-body", "")
+end
+
+function F.update_quick_peek(idx)
+    local t = F.tab()
+    local total = #S.visible
+    if idx < 1 or idx > total then
+        F.close_quick_peek()
+        return
+    end
+    S.qp_idx = idx
+    local ent = S.visible[idx]
+    local fp = F.join(t.path, ent.name)
+    local disp = F.entry_display_name(t.path, ent)
+    local is_img = (not ent.is_dir) and F.is_thumb_media(ent)
+    local is_txt = (not ent.is_dir) and (F.is_text_file(ent.name) or (not F.is_binary_file(ent.name)))
+
+    ui_set_icon("qp-icon", F.entry_icon(ent))
+    ui_set_text("qp-title", disp)
+    ui_set_text("qp-counter", tostring(idx) .. " of " .. tostring(total))
+
+    if is_img and t.path ~= "/Trash" then ui_remove_class("qp-btn-wallpaper", "hidden")
+    else ui_add_class("qp-btn-wallpaper", "hidden") end
+
+    if is_txt then ui_remove_class("qp-btn-code", "hidden")
+    else ui_add_class("qp-btn-code", "hidden") end
+
+    ui_add_class("quick-peek-media", "hidden")
+    ui_add_class("qp-text-scroll", "hidden")
+    ui_add_class("qp-summary", "hidden")
+
+    local showed = false
+    if is_img and type(ui_load_media) == "function" then
+        local mres = ui_load_media("quick-peek-media", fp, 960, 640, "contain")
+        if mres ~= nil and mres.ok then
+            if mres.width and mres.height then
+                S.media_meta[fp] = {
+                    w = mres.width, h = mres.height,
+                    r = mres.avg_r, g = mres.avg_g, b = mres.avg_b,
+                }
+            end
+            ui_remove_class("quick-peek-media", "hidden")
+            local _, ext = F.split_ext(ent.name)
+            local fmt = (ext ~= "" and string.len(ext) > 1) and string.upper(string.sub(ext, 2, string.len(ext))) or F.entry_kind(ent)
+            if mres.width and mres.height then
+                ui_set_text("qp-meta", tostring(mres.width) .. " × " .. tostring(mres.height) .. " · " .. fmt .. " · " .. F.fmt_size(ent.size or 0))
+            else
+                ui_set_text("qp-meta", fmt .. " · " .. F.fmt_size(ent.size or 0))
+            end
+            showed = true
+        else
+            ui_load_media("quick-peek-media", "")
+        end
+    else
+        if type(ui_load_media) == "function" then
+            ui_load_media("quick-peek-media", "")
+        end
+        if is_txt then
+            local raw_txt = F.read_file_text(fp)
+            if type(raw_txt) == "string" then
+                local snip, lines = F.qp_extract_snippet(raw_txt)
+                ui_set_text("qp-text-body", snip)
+                ui_scroll_to("qp-text-scroll", 0)
+                ui_remove_class("qp-text-scroll", "hidden")
+                local lunit = (lines == 1) and " line · " or " lines · "
+                ui_set_text("qp-meta", F.entry_kind(ent) .. " · " .. tostring(lines) .. lunit .. F.fmt_size(ent.size or 0))
+                showed = true
+            end
+        end
+    end
+
+    if not showed then
+        ui_set_icon("qp-summary-icon", F.entry_icon(ent))
+        ui_set_text("qp-summary-title", disp)
+        local sub = ""
+        if F.is_app_bundle(ent) then
+            local _, _, b = F.deep_stats(fp)
+            sub = "Application · " .. F.fmt_size((b > 0) and b or (ent.size or 0))
+        elseif ent.is_dir then
+            local allow_h = S.show_hidden or t.show_hidden_override or (t.path == "/Trash")
+            sub = "Folder · " .. F.fmt_items(F.child_count(fp, allow_h))
+        else
+            sub = F.entry_kind(ent) .. " · " .. F.fmt_size(ent.size or 0)
+        end
+        ui_set_text("qp-summary-sub", sub)
+        ui_set_text("qp-meta", sub)
+        ui_remove_class("qp-summary", "hidden")
+    end
+end
+
+function F.open_quick_peek()
+    local idx = F.primary_sel()
+    if idx < 1 or idx > #S.visible then return end
+    F.close_overlays()
+    S.qp_open = true
+    S.overlay = "quick_peek"
+    ui_remove_class("quick-peek-scrim", "hidden")
+    F.update_quick_peek(idx)
+end
+
 function F.close_overlays()
+    if S.qp_open then F.close_quick_peek() end
     S.overlay = nil
     ui_hide_popover()
     ui_add_class("search-popover-overlay", "hidden")
@@ -1701,6 +1967,10 @@ function F.update_miller_right()
         ui_set_text("insp-kind", F.entry_kind(ent))
         ui_set_text("insp-path", fp)
         if mres ~= nil and mres.ok and mres.width and mres.height then
+            S.media_meta[fp] = {
+                w = mres.width, h = mres.height,
+                r = mres.avg_r, g = mres.avg_g, b = mres.avg_b,
+            }
             ui_set_text("insp-res", tostring(mres.width) .. " × " .. tostring(mres.height) .. " px")
             ui_remove_class("insp-res-row", "hidden")
         else
@@ -1722,24 +1992,53 @@ function F.update_miller_right()
     F.update_status_pill()
 end
 
-function F.config_empty(t, tid, sid, bid)
+function F.config_empty(t, tid, sid, bid, cid, iid, nfid)
+    if bid ~= nil then ui_add_class(bid, "hidden") end
+    if cid ~= nil then ui_add_class(cid, "hidden") end
+    if nfid ~= nil then ui_add_class(nfid, "hidden") end
+
+    local ico = "folder-symbolic"
     if t.search ~= "" then
-        ui_set_text(tid, "No Matching Files")
-        if sid ~= nil then ui_set_text(sid, "No items match \"" .. t.search .. "\".") end
-        if bid ~= nil then ui_add_class(bid, "hidden") end
+        ico = "edit-find-symbolic"
+        ui_set_text(tid, "No Results for \"" .. t.search .. "\"")
+        if sid ~= nil then ui_set_text(sid, "Check the spelling or try a broader search term.") end
+        if cid ~= nil then ui_remove_class(cid, "hidden") end
     elseif S.hidden_only and (not S.show_hidden) and (not t.show_hidden_override) then
+        ico = "folder-symbolic"
         ui_set_text(tid, "This folder only contains hidden files")
         if sid ~= nil then ui_set_text(sid, "Press Ctrl+H or click Show to reveal hidden items.") end
         if bid ~= nil then ui_set_text(bid, "Show"); ui_remove_class(bid, "hidden") end
     elseif t.path == "/Trash" then
-        ui_set_text(tid, "Trash is empty")
-        if sid ~= nil then ui_set_text(sid, "Items moved to Trash will appear here.") end
-        if bid ~= nil then ui_add_class(bid, "hidden") end
+        ico = "user-trash-symbolic"
+        ui_set_text(tid, "Trash Is Empty")
+        if sid ~= nil then ui_set_text(sid, "Items you move to Trash appear here until emptied.") end
+    elseif t.path == "/Home/Pictures" then
+        ico = "folder-pictures-symbolic"
+        ui_set_text(tid, "No Pictures Yet")
+        if sid ~= nil then ui_set_text(sid, "Screenshots, wallpapers, and imported photos will appear here.") end
+    elseif t.path == "/Home/Documents" then
+        ico = "folder-documents-symbolic"
+        ui_set_text(tid, "No Documents Yet")
+        if sid ~= nil then ui_set_text(sid, "Notes, specs, and saved files will appear here.") end
+    elseif t.path == "/Home/Downloads" then
+        ico = "folder-download-symbolic"
+        ui_set_text(tid, "No Downloads Yet")
+        if sid ~= nil then ui_set_text(sid, "Files saved from the network or archives will appear here.") end
+    elseif t.path == "/Home/Projects" then
+        ico = "applications-development-symbolic"
+        ui_set_text(tid, "No Projects Yet")
+        if sid ~= nil then ui_set_text(sid, "Create a folder or open Terminal to start building.") end
+        if nfid ~= nil then ui_remove_class(nfid, "hidden") end
+    elseif t.path == "/Applications" then
+        ico = "applications-other-symbolic"
+        ui_set_text(tid, "No Applications Installed")
+        if sid ~= nil then ui_set_text(sid, "Drop an .app bundle here to install it.") end
     else
-        ui_set_text(tid, "This folder is empty")
-        if sid ~= nil then ui_set_text(sid, "Right-click or press Ctrl+Shift+N to create a folder.") end
-        if bid ~= nil then ui_add_class(bid, "hidden") end
+        ico = "folder-symbolic"
+        ui_set_text(tid, "This Folder Is Empty")
+        if sid ~= nil then ui_set_text(sid, "Drop files here or press Ctrl+Shift+N to create a folder.") end
     end
+    if iid ~= nil then ui_set_icon(iid, ico) end
 end
 
 function F.stop_thumb_queue()
@@ -1747,7 +2046,13 @@ function F.stop_thumb_queue()
     S.thumb_queue = {}
     S.thumb_q_idx = 0
     if type(ui_set_interval) == "function" then
-        ui_set_interval(0, "")
+        if S.spring_target_nid ~= nil and S.spring_target_path ~= nil then
+            S.spring_armed = true
+            ui_set_interval(450, "on_spring_tick")
+        else
+            S.spring_armed = false
+            ui_set_interval(0, "")
+        end
     end
 end
 
@@ -1761,16 +2066,39 @@ function on_thumb_tick()
     local gen = S.thumb_gen
     local job = q[idx]
     S.thumb_q_idx = idx
-    if job == nil or type(ui_load_media) ~= "function" then
+    if job == nil then
         if idx >= #q then F.stop_thumb_queue() end
         return
     end
-    local mres = ui_load_media(job.tid, job.fp, job.decode_px, job.decode_px, "contain-framed", S.tilted_previews and job.deg10 or 0)
-    if S.thumb_gen ~= gen then return end
-    if mres ~= nil and mres.ok then
-        ui_add_class(job.iid, "hidden")
-        ui_remove_class(job.tid, "hidden")
-        S.grid_media_nodes[job.i] = { nid = job.tid, tilt = job.deg10 }
+    if job.kind == "folder_peek" then
+        if type(ui_load_folder_peek) == "function" then
+            local paths = F.probe_folder_media(job.fp)
+            if type(paths) == "table" and paths[1] ~= nil then
+                local mres = ui_load_folder_peek(job.tid, paths[1], paths[2] or "", job.decode_px)
+                if S.thumb_gen ~= gen then return end
+                if mres ~= nil and (mres == true or (type(mres) == "table" and mres.ok)) then
+                    ui_add_class(job.iid, "hidden")
+                    ui_remove_class(job.tid, "hidden")
+                end
+            end
+        end
+    elseif type(ui_load_media) == "function" then
+        local mres = ui_load_media(job.tid, job.fp, job.decode_px, job.decode_px, "contain-framed", S.tilted_previews and job.deg10 or 0)
+        if S.thumb_gen ~= gen then return end
+        if mres ~= nil and mres.ok then
+            if mres.width and mres.height then
+                S.media_meta[job.fp] = {
+                    w = mres.width, h = mres.height,
+                    r = mres.avg_r, g = mres.avg_g, b = mres.avg_b,
+                }
+            end
+            ui_add_class(job.iid, "hidden")
+            ui_remove_class(job.tid, "hidden")
+            S.grid_media_nodes[job.i] = { nid = job.tid, tilt = job.deg10 }
+            if F.sel_count() == 1 and F.primary_sel() == job.i then
+                F.update_status_pill()
+            end
+        end
     end
     if idx >= #q then
         F.stop_thumb_queue()
@@ -1805,14 +2133,15 @@ function F.render_view()
         ui_set_active("view-stack", "view-grid-pane")
         if count == 0 then
             ui_remove_class("grid-empty", "hidden")
-            F.config_empty(t, "grid-empty-title", "grid-empty-sub", "btn-grid-show-hidden")
+            F.config_empty(t, "grid-empty-title", "grid-empty-sub", "btn-grid-show-hidden", "btn-grid-clear-search", "grid-empty-icon", "btn-grid-new-folder")
         else
             ui_add_class("grid-empty", "hidden")
             local isz = C.GRID_ZOOMS[S.grid_zoom].size
             local thumb_box = isz + 12
             local decode_px = math.min(160, math.max(96, isz * 2))
             local has_media_api = (type(ui_load_media) == "function")
-            local thumb_n, prev_sign = 0, 0
+            local has_folder_peek = (S.ajar_folders == true and S.grid_zoom >= 2 and S.grid_zoom <= 4 and type(ui_load_folder_peek) == "function")
+            local thumb_n, peek_n, prev_sign = 0, 0, 0
             for i = 1, count do
                 local ent = S.visible[i]
                 local fp = F.join(t.path, ent.name)
@@ -1859,6 +2188,25 @@ function F.render_view()
                             }
                             queued = true
                         end
+                    elseif has_folder_peek and peek_n < C.MAX_FOLDER_PEEKS and F.is_plain_dir(ent)
+                        and fp ~= "/Applications" and fp ~= "/Trash" and fp ~= "/System" then
+                        local tid = "gthumb-" .. tostring(i)
+                        local iid = "gicon-" .. tostring(i)
+                        local vnode = ui_add(tile, {
+                            tag = "vector", id = tid,
+                            class = F.trim("grid-thumb hidden" .. stc),
+                            width = thumb_box, height = thumb_box,
+                        })
+                        ui_add(tile, { tag = "icon", id = iid, icon = F.entry_icon(ent), size = isz, class = F.trim(stc) })
+                        if vnode ~= nil then
+                            peek_n = peek_n + 1
+                            prev_sign = 0
+                            S.thumb_queue[#S.thumb_queue + 1] = {
+                                kind = "folder_peek", i = i, tid = tid, iid = iid, fp = fp,
+                                decode_px = decode_px,
+                            }
+                            queued = true
+                        end
                     end
                     if not queued then
                         ui_add(tile, { tag = "icon", icon = F.entry_icon(ent), size = isz, class = F.trim(stc) })
@@ -1882,7 +2230,7 @@ function F.render_view()
         F.update_sort_headers()
         if count == 0 then
             ui_remove_class("list-empty", "hidden")
-            F.config_empty(t, "list-empty-title", "list-empty-sub", "btn-list-show-hidden")
+            F.config_empty(t, "list-empty-title", "list-empty-sub", "btn-list-show-hidden", "btn-list-clear-search", "list-empty-icon", "btn-list-new-folder")
         else
             ui_add_class("list-empty", "hidden")
             local isz = C.LIST_ZOOMS[S.list_zoom].size
@@ -1922,7 +2270,7 @@ function F.render_view()
         F.render_miller_parent()
         if count == 0 then
             ui_remove_class("miller-empty", "hidden")
-            F.config_empty(t, "miller-empty-title", nil, "btn-miller-show-hidden")
+            F.config_empty(t, "miller-empty-title", nil, "btn-miller-show-hidden", "btn-miller-clear-search", "miller-empty-icon", "btn-miller-new-folder")
         else
             ui_add_class("miller-empty", "hidden")
             local isz = C.MILLER_ZOOMS[S.miller_zoom].size
@@ -2030,6 +2378,8 @@ end
 
 function F.load_dir(path, push_hist, select_name)
     if S.overlay == "app_menu" then S.overlay = nil end
+    if S.qp_open then F.close_quick_peek() end
+    if F.cancel_spring then F.cancel_spring() end
     local t = F.tab()
     local prev = t.path
     local target = F.norm_path(path, prev)
@@ -2044,6 +2394,7 @@ function F.load_dir(path, push_hist, select_name)
     F.clear_sel(t)
     S.dir_counts = {}
     if target ~= prev then
+        S.media_meta = {}
         t.search = ""
         t.show_hidden_override = false
         ui_set_value("search-input", "")
@@ -2237,6 +2588,7 @@ end
 
 function F.push_undo(act)
     S.redo = {}
+    S.folder_peek_cache = {}
     table.insert(S.undo, act)
     while #S.undo > C.MAX_UNDO do table.remove(S.undo, 1) end
     F.update_undo_ui()
@@ -2281,6 +2633,7 @@ function F.do_undo()
     if ok then table.insert(S.redo, act); ui_show_toast("Undid " .. act.label)
     else ui_show_toast("Could not fully undo " .. act.label) end
     S.open_with_apps = nil
+    S.folder_peek_cache = {}
     F.load_dir(F.tab().path, false)
     F.refresh_volume()
     F.update_undo_ui()
@@ -2316,6 +2669,7 @@ function F.do_redo()
     if ok then table.insert(S.undo, act); ui_show_toast("Redid " .. act.label)
     else ui_show_toast("Could not fully redo " .. act.label) end
     S.open_with_apps = nil
+    S.folder_peek_cache = {}
     F.load_dir(F.tab().path, false)
     F.refresh_volume()
     F.update_undo_ui()
@@ -2744,6 +3098,7 @@ function F.set_sort(col)
     S.visible = F.filter_and_sort(S.raw_entries, t.search, t.path, nil, t.show_hidden_override)
     F.clear_sel(t)
     F.render_view()
+    if F.sync_menu_and_prefs then F.sync_menu_and_prefs() end
 end
 
 function F.set_view_mode(mode)
@@ -2898,7 +3253,7 @@ function on_crumb_menu_action(aid)
 end
 
 function on_open_path_edit() if S.loc_mode ~= "edit" then F.set_loc_mode("edit", true) end end
-function on_refresh_click() S.open_with_apps = nil; F.load_dir(F.tab().path, false); F.refresh_volume(); ui_show_toast("Refreshed " .. F.tab().path) end
+function on_refresh_click() S.open_with_apps = nil; S.folder_peek_cache = {}; S.media_meta = {}; F.load_dir(F.tab().path, false); F.refresh_volume(); ui_show_toast("Refreshed " .. F.tab().path) end
 
 function on_path_input(text)
     S.path_text = text or ""
@@ -3317,6 +3672,9 @@ function on_item_context(nid, x, y)
             table.insert(items, { id = "open_with:" .. tostring(ri), label = reg.label, icon = reg.menu_icon or "document-open-symbolic" })
         end
     end
+    if sc == 1 and t.path ~= "/Trash" and (not ent.is_dir) and F.is_thumb_media(ent) then
+        table.insert(items, { id = "set_wallpaper", label = "Set as Desktop Wallpaper", icon = "preferences-desktop-display-symbolic" })
+    end
     if t.path == "/Trash" then
         table.insert(items, { id = "restore", label = "Restore", icon = "edit-undo-symbolic" })
     else
@@ -3374,6 +3732,7 @@ function on_item_menu_action(aid)
                 ui_show_toast("Opening " .. F.fmt_items(opened) .. " in " .. (reg.app_name or reg.label))
             end
         end
+    elseif aid == "set_wallpaper" then F.set_as_wallpaper(F.join(t.path, ent.name))
     elseif aid == "restore" then on_trash_restore_action()
     elseif aid == "cut" then F.set_clipboard("cut")
     elseif aid == "copy" then F.set_clipboard("copy")
@@ -3474,6 +3833,26 @@ function on_insp_open() local e = S.visible[F.primary_sel()]; if e ~= nil then F
 function on_insp_package_contents() local t = F.tab(); local e = S.visible[F.primary_sel(t)]; if e ~= nil and e.is_dir then F.load_dir(F.join(t.path, e.name), true) end end
 function on_insp_open_code() local t = F.tab(); local e = S.visible[F.primary_sel(t)]; if e ~= nil then F.open_app("/Applications/Code.app", F.join(t.path, e.name)); ui_show_toast("Opening " .. e.name .. " in Code") end end
 function on_insp_properties() F.open_properties(nil) end
+
+function on_qp_close() F.close_quick_peek() end
+function on_qp_open()
+    local e = S.visible[S.qp_idx]
+    F.close_quick_peek()
+    if e ~= nil then F.open_entry(e) end
+end
+function on_qp_wallpaper()
+    local e = S.visible[S.qp_idx]
+    if e ~= nil then F.set_as_wallpaper(F.join(F.tab().path, e.name)) end
+end
+function on_qp_open_code()
+    local t = F.tab()
+    local e = S.visible[S.qp_idx]
+    F.close_quick_peek()
+    if e ~= nil then
+        F.open_app("/Applications/Code.app", F.join(t.path, e.name))
+        ui_show_toast("Opening " .. e.name .. " in Code")
+    end
+end
 
 function on_props_tab_change(idx) ui_set_active("props-stack", (idx == 1) and "props-tab-storage" or "props-tab-general") end
 function on_props_name_input(t) S.props_name = t or "" end
@@ -3677,6 +4056,7 @@ function on_confirm_delete()
         end
     end
     if mode == "empty_trash" then S.trash_origins = {}; F.purge_trash_undo() end
+    S.folder_peek_cache = {}
     F.load_dir(F.tab().path, false)
     F.refresh_volume()
     ui_show_toast((mode == "empty_trash") and "Emptied Trash" or ((del > 0) and ("Permanently deleted " .. F.fmt_items(del)) or "Could not delete selected items"))
@@ -3713,6 +4093,27 @@ function on_key(key, mods)
         if key == "down" then S.search_cur = (S.search_cur % #S.search_res) + 1; F.render_search_pop(); return
         elseif key == "up" then S.search_cur = (S.search_cur <= 1) and #S.search_res or (S.search_cur - 1); F.render_search_pop(); return
         elseif key == "enter" then F.activate_search(S.search_cur); return end
+    end
+
+    if S.overlay == "quick_peek" then
+        if key == "space" then F.close_quick_peek()
+        elseif key == "enter" then on_qp_open()
+        elseif key == "right" or key == "down" then
+            local total = #S.visible
+            if total > 0 then
+                local nxt = (S.qp_idx >= total) and 1 or (S.qp_idx + 1)
+                F.select_one(nxt)
+                F.update_quick_peek(nxt)
+            end
+        elseif key == "left" or key == "up" then
+            local total = #S.visible
+            if total > 0 then
+                local prv = (S.qp_idx <= 1) and total or (S.qp_idx - 1)
+                F.select_one(prv)
+                F.update_quick_peek(prv)
+            end
+        end
+        return
     end
 
     if S.overlay ~= nil or S.prompt_mode ~= nil then return end
@@ -3792,7 +4193,13 @@ function on_key(key, mods)
     elseif key == "f2" then F.start_rename()
     elseif key == "backspace" then on_nav_up()
     elseif key == "delete" then F.request_delete(shift)
-    elseif key == "space" and total > 0 then F.toggle_sel((t.cursor_idx >= 1 and t.cursor_idx <= total) and t.cursor_idx or 1)
+    elseif key == "space" and (not F.is_text_input_active()) and total > 0 then
+        if F.primary_sel(t) >= 1 then
+            F.open_quick_peek()
+        else
+            F.select_one(1)
+            F.open_quick_peek()
+        end
     elseif key == "enter" then
         local e = S.visible[F.primary_sel(t)]
         if e ~= nil then
@@ -3829,6 +4236,45 @@ end
 -- Drag-and-Drop (Outbound Lazy DataOffer / Path Drag & Inbound Drop)
 -- ============================================================================
 
+function F.resolve_drop_target(node_id)
+    if type(node_id) ~= "string" or node_id == "" or node_id == "place-trash" then return nil, nil end
+    local pp = C.PLACE_PATHS[node_id]
+    if pp ~= nil then return node_id, pp end
+    local bi = F.parse_idx(node_id, "ubm-")
+    if bi >= 1 and S.bookmarks[bi] ~= nil and S.bookmarks[bi].path ~= "/Trash" then
+        return node_id, S.bookmarks[bi].path
+    end
+    local ci = F.parse_idx(node_id, "crumb-")
+    if ci >= 1 and S.crumb_paths[ci] ~= nil and S.crumb_paths[ci] ~= "/Trash" then
+        return node_id, S.crumb_paths[ci]
+    end
+    local idx = F.parse_idx(node_id, "gitem-")
+    if idx < 1 then idx = F.parse_idx(node_id, "litem-") end
+    if idx < 1 then idx = F.parse_idx(node_id, "mitem-") end
+    if idx >= 1 and idx <= #S.visible then
+        local ent = S.visible[idx]
+        if F.is_plain_dir(ent) then
+            local fp = F.join(F.tab().path, ent.name)
+            if fp ~= "/Trash" then return node_id, fp end
+        end
+    end
+    return nil, nil
+end
+
+function F.cancel_spring()
+    if S.spring_target_nid ~= nil then
+        ui_remove_class(S.spring_target_nid, "drop-target-hover")
+    end
+    S.spring_target_nid = nil
+    S.spring_target_path = nil
+    if S.spring_armed then
+        S.spring_armed = false
+        if (#S.thumb_queue == 0 or S.thumb_q_idx >= #S.thumb_queue) and type(ui_set_interval) == "function" then
+            ui_set_interval(0, "")
+        end
+    end
+end
+
 function on_drag_start(node_id, x_pt, y_pt)
     if drag == nil then return end
     local idx = F.parse_idx(node_id, "gitem-")
@@ -3840,18 +4286,50 @@ function on_drag_start(node_id, x_pt, y_pt)
     local ent = S.visible[idx]
     if ent == nil then return end
     local fp = F.join(t.path, ent.name)
+    local sc = F.sel_count(t)
+    local cnt = (t.selected[idx] and sc >= 2) and sc or 1
     if F.is_app_bundle(ent) then
-        if drag.path ~= nil then drag:path(1, fp) end
+        if drag.path ~= nil then drag:path(1, fp, cnt) end
     elseif (not ent.is_dir) and F.is_media_file(ent.name) then
         if drag.file ~= nil then
-            drag:file(fp, { icon = F.entry_icon(ent), label = F.entry_display_name(t.path, ent) })
+            drag:file(fp, { icon = F.entry_icon(ent), label = F.entry_display_name(t.path, ent), count = cnt })
         end
     else
-        if drag.path ~= nil then drag:path(2, fp) end
+        if drag.path ~= nil then drag:path(2, fp, cnt) end
+    end
+end
+
+function on_drag_motion(node_id, x_pt, y_pt)
+    local nid, tpath = F.resolve_drop_target(node_id)
+    if nid == S.spring_target_nid and tpath == S.spring_target_path then return end
+    F.cancel_spring()
+    if nid ~= nil and tpath ~= nil and tpath ~= F.tab().path then
+        S.spring_target_nid = nid
+        S.spring_target_path = tpath
+        ui_add_class(nid, "drop-target-hover")
+        if (#S.thumb_queue == 0 or S.thumb_q_idx >= #S.thumb_queue) and type(ui_set_interval) == "function" then
+            S.spring_armed = true
+            ui_set_interval(450, "on_spring_tick")
+        end
+    end
+end
+
+function on_drag_leave()
+    F.cancel_spring()
+end
+
+function on_spring_tick()
+    local target_path = S.spring_target_path
+    F.cancel_spring()
+    if target_path ~= nil and target_path ~= "" and target_path ~= F.tab().path and F.dir_exists(target_path) then
+        F.load_dir(target_path, true)
+        ui_show_toast("Opened " .. F.display_name(target_path))
     end
 end
 
 function on_drop(offer, x_pt, y_pt)
+    local hovered_dir = S.spring_target_path
+    F.cancel_spring()
     if offer == nil or offer.has == nil or offer.get == nil then return end
     if not offer:has("ruby/file-path") then return end
     offer:get("ruby/file-path", function(src_path, err)
@@ -3860,7 +4338,10 @@ function on_drop(offer, x_pt, y_pt)
         if src == "" or src == "/" then return end
         local t = F.tab()
         local dst_dir = t.path
-        if t.not_found or dst_dir == "/Trash" or (not F.dir_exists(dst_dir)) then return end
+        if hovered_dir ~= nil and hovered_dir ~= "" and hovered_dir ~= "/Trash" and F.dir_exists(hovered_dir) then
+            dst_dir = hovered_dir
+        end
+        if (dst_dir == t.path and t.not_found) or dst_dir == "/Trash" or (not F.dir_exists(dst_dir)) then return end
         if F.parent(src) == dst_dir then return end
         local leaf = F.leaf(src)
         if leaf == "" then return end
@@ -3870,9 +4351,14 @@ function on_drop(offer, x_pt, y_pt)
         local dst = F.join(dst_dir, dst_name)
         if F.copy_recursive(src, dst, is_dir) then
             F.push_undo({ kind = "copy", label = "Drop Copy", items = { { src = src, dst = dst, is_dir = is_dir } } })
-            F.load_dir(dst_dir, false, dst_name)
+            if dst_dir == t.path then
+                F.load_dir(dst_dir, false, dst_name)
+                ui_show_toast("Copied " .. dst_name .. " here")
+            else
+                F.load_dir(t.path, false)
+                ui_show_toast("Copied " .. dst_name .. " into " .. F.display_name(dst_dir))
+            end
             F.refresh_volume()
-            ui_show_toast("Copied " .. dst_name .. " here")
         else
             ui_show_toast("Could not copy \"" .. leaf .. "\"")
         end
@@ -3949,6 +4435,8 @@ end
 
 function F.reload_current()
     S.open_with_apps = nil
+    S.folder_peek_cache = {}
+    S.media_meta = {}
     F.load_dir(F.tab().path, false)
     F.refresh_volume()
 end
@@ -3967,6 +4455,7 @@ function F.save_prefs()
             show_checkboxes   = (S.show_checkboxes == true),
             show_preview      = (S.show_preview == true),
             tilted_previews   = (S.tilted_previews == true),
+            ajar_folders      = (S.ajar_folders == true),
             default_view      = S.default_view or "grid",
         })
     end
@@ -3982,6 +4471,7 @@ function F.load_prefs()
     if type(p.show_checkboxes) == "boolean" then S.show_checkboxes = p.show_checkboxes end
     if type(p.show_preview) == "boolean" then S.show_preview = p.show_preview end
     if type(p.tilted_previews) == "boolean" then S.tilted_previews = p.tilted_previews end
+    if type(p.ajar_folders) == "boolean" then S.ajar_folders = p.ajar_folders end
     if type(p.default_view) == "string" or type(p.default_view) == "number" then
         S.default_view = choice_to_view_mode(p.default_view)
         S.tabs[1].view_mode = S.default_view
@@ -4078,6 +4568,19 @@ if app and app.menu then
             F.save_prefs()
         end,
     }
+    local pref_ajar = {
+        key = "ajar_folders",
+        label = "Folder media previews",
+        description = "Show a peeking preview of photos inside folders in Grid View",
+        type = "switch",
+        value = (S.ajar_folders == true),
+        on_change = function(v)
+            S.ajar_folders = (v == true)
+            F.sync_menu_and_prefs()
+            F.save_prefs()
+            if F.tab().view_mode == "grid" then F.render_view() end
+        end,
+    }
     local pref_default_view = {
         key = "default_view",
         label = "Default View",
@@ -4100,14 +4603,21 @@ if app and app.menu then
         pref_checkboxes.value = (S.show_checkboxes == true)
         pref_preview.value = (S.show_preview == true)
         pref_tilted.value = (S.tilted_previews == true)
+        pref_ajar.value = (S.ajar_folders == true)
         pref_default_view.value = view_mode_to_choice_idx(S.default_view)
         local vm = F.tab().view_mode
-        app:menu_set("view.hidden",     { checked = (S.show_hidden == true) })
-        app:menu_set("view.checkboxes", { checked = (S.show_checkboxes == true) })
-        app:menu_set("view.tilted",     { checked = (S.tilted_previews == true) })
-        app:menu_set("view.grid",       { checked = (vm == "grid") })
-        app:menu_set("view.list",       { checked = (vm == "list") })
-        app:menu_set("view.miller",     { checked = (vm == "miller") })
+        app:menu_set("view.hidden",           { checked = (S.show_hidden == true) })
+        app:menu_set("view.checkboxes",       { checked = (S.show_checkboxes == true) })
+        app:menu_set("view.tilted",           { checked = (S.tilted_previews == true) })
+        app:menu_set("view.ajar_folders",     { checked = (S.ajar_folders == true) })
+        app:menu_set("view.grid",             { checked = (vm == "grid") })
+        app:menu_set("view.list",             { checked = (vm == "list") })
+        app:menu_set("view.miller",           { checked = (vm == "miller") })
+        app:menu_set("view.sort_name",        { checked = (S.sort_by == "name") })
+        app:menu_set("view.sort_size",        { checked = (S.sort_by == "size") })
+        app:menu_set("view.sort_type",        { checked = (S.sort_by == "type") })
+        app:menu_set("view.sort_color",       { checked = (S.sort_by == "color") })
+        app:menu_set("view.sort_orientation", { checked = (S.sort_by == "orientation") })
     end
 
     local function select_all_files()
@@ -4127,7 +4637,7 @@ if app and app.menu then
         preferences = {
             title = "Files Preferences",
             width = 480,
-            height = 550,
+            height = 600,
             items = {
                 pref_dblclick,
                 pref_dirs_first,
@@ -4135,6 +4645,7 @@ if app and app.menu then
                 pref_checkboxes,
                 pref_preview,
                 pref_tilted,
+                pref_ajar,
                 pref_default_view,
             },
         },
@@ -4372,6 +4883,49 @@ if app and app.menu then
                             F.save_prefs()
                         end,
                     },
+                    {
+                        id = "ajar_folders",
+                        label = "Folder Media Previews",
+                        checked = (S.ajar_folders == true),
+                        on_action = function()
+                            S.ajar_folders = not S.ajar_folders
+                            F.sync_menu_and_prefs()
+                            F.save_prefs()
+                            if F.tab().view_mode == "grid" then F.render_view() end
+                        end,
+                    },
+                    { separator = true },
+                    {
+                        id = "sort_name",
+                        label = "Sort by Name",
+                        checked = (S.sort_by == "name"),
+                        on_action = function() F.set_sort("name") end,
+                    },
+                    {
+                        id = "sort_size",
+                        label = "Sort by Size",
+                        checked = (S.sort_by == "size"),
+                        on_action = function() F.set_sort("size") end,
+                    },
+                    {
+                        id = "sort_type",
+                        label = "Sort by Type",
+                        checked = (S.sort_by == "type"),
+                        on_action = function() F.set_sort("type") end,
+                    },
+                    {
+                        id = "sort_color",
+                        label = "Sort by Color",
+                        checked = (S.sort_by == "color"),
+                        on_action = function() F.set_sort("color") end,
+                    },
+                    {
+                        id = "sort_orientation",
+                        label = "Sort by Orientation",
+                        checked = (S.sort_by == "orientation"),
+                        on_action = function() F.set_sort("orientation") end,
+                    },
+                    { separator = true },
                     {
                         id = "refresh",
                         label = "Refresh",

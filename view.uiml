@@ -121,9 +121,11 @@
                                 <scroll-view id="grid-scroll" class="view" on-context-menu="on_bg_context_menu">
                                     <box id="grid-empty" class="empty-box hidden">
                                         <icon id="grid-empty-icon" name="folder-symbolic" size="48"/>
-                                        <label id="grid-empty-title" class="empty-title">This folder is empty</label>
-                                        <label id="grid-empty-sub" class="caption empty-sub">Right-click or press Ctrl+Shift+N to create a folder.</label>
+                                        <label id="grid-empty-title" class="empty-title">This Folder Is Empty</label>
+                                        <label id="grid-empty-sub" class="caption empty-sub">Drop files here or press Ctrl+Shift+N to create a folder.</label>
                                         <button id="btn-grid-show-hidden" class="compact-btn hidden" on-click="on_toggle_folder_hidden">Show</button>
+                                        <button id="btn-grid-clear-search" class="compact-btn hidden" on-click="on_clear_search">Clear Search</button>
+                                        <button id="btn-grid-new-folder" class="compact-btn hidden" icon="folder-new-symbolic" on-click="on_menu_new_folder">New Folder</button>
                                     </box>
                                     <grid id="icon-grid" class="icon-grid grid-z64 grid-cols-6" columns="6" gap="8"/>
                                 </scroll-view>
@@ -147,9 +149,11 @@
                                 <scroll-view id="list-scroll" class="view" on-context-menu="on_bg_context_menu">
                                     <box id="list-empty" class="empty-box hidden">
                                         <icon id="list-empty-icon" name="folder-symbolic" size="48"/>
-                                        <label id="list-empty-title" class="empty-title">This folder is empty</label>
-                                        <label id="list-empty-sub" class="caption empty-sub">Right-click or press Ctrl+Shift+N to create a folder.</label>
+                                        <label id="list-empty-title" class="empty-title">This Folder Is Empty</label>
+                                        <label id="list-empty-sub" class="caption empty-sub">Drop files here or press Ctrl+Shift+N to create a folder.</label>
                                         <button id="btn-list-show-hidden" class="compact-btn hidden" on-click="on_toggle_folder_hidden">Show</button>
+                                        <button id="btn-list-clear-search" class="compact-btn hidden" on-click="on_clear_search">Clear Search</button>
+                                        <button id="btn-list-new-folder" class="compact-btn hidden" icon="folder-new-symbolic" on-click="on_menu_new_folder">New Folder</button>
                                     </box>
                                     <box id="file-list" class="file-list list-z32"/>
                                 </scroll-view>
@@ -166,9 +170,11 @@
                                     <box id="miller-current-col" class="miller-col-current">
                                         <scroll-view id="miller-left-scroll" class="view" on-context-menu="on_bg_context_menu">
                                             <box id="miller-empty" class="empty-box hidden">
-                                                <icon name="folder-symbolic" size="36"/>
-                                                <label id="miller-empty-title" class="dim-label">This folder is empty</label>
+                                                <icon id="miller-empty-icon" name="folder-symbolic" size="36"/>
+                                                <label id="miller-empty-title" class="dim-label">This Folder Is Empty</label>
                                                 <button id="btn-miller-show-hidden" class="compact-btn hidden" on-click="on_toggle_folder_hidden">Show</button>
+                                                <button id="btn-miller-clear-search" class="compact-btn hidden" on-click="on_clear_search">Clear Search</button>
+                                                <button id="btn-miller-new-folder" class="compact-btn hidden" icon="folder-new-symbolic" on-click="on_menu_new_folder">New Folder</button>
                                             </box>
                                             <box id="miller-left-list" class="miller-list miller-z32"/>
                                         </scroll-view>
@@ -232,6 +238,34 @@
 
                         <box id="floating-status-pill" class="floating-status-pill hidden">
                             <label id="floating-status-text" class="caption floating-status-text"/>
+                        </box>
+
+                        <box id="quick-peek-scrim" class="qp-scrim hidden" on-click="on_qp_close">
+                            <box id="quick-peek-card" class="qp-card" on-click="on_noop">
+                                <box class="qp-header">
+                                    <icon id="qp-icon" name="text-x-generic" size="20"/>
+                                    <label id="qp-title" class="qp-title"/>
+                                    <button id="qp-btn-wallpaper" class="compact-btn hidden" icon="preferences-desktop-display-symbolic" on-click="on_qp_wallpaper">Set as Wallpaper</button>
+                                    <button id="qp-btn-code" class="compact-btn hidden" icon="document-edit-symbolic" on-click="on_qp_open_code">Open in Code</button>
+                                    <button id="qp-btn-open" class="compact-btn suggested" icon="document-open-symbolic" on-click="on_qp_open">Open</button>
+                                    <button id="qp-btn-close" class="flat qp-close-btn" icon="window-close-symbolic" tooltip="Close Quick Peek (Space / Esc)" on-click="on_qp_close"/>
+                                </box>
+                                <box class="qp-stage">
+                                    <vector id="quick-peek-media" width="520" height="340" class="qp-media hidden"/>
+                                    <scroll-view id="qp-text-scroll" class="qp-text-scroll hidden">
+                                        <label id="qp-text-body" class="monospace qp-code"/>
+                                    </scroll-view>
+                                    <box id="qp-summary" class="qp-summary hidden">
+                                        <icon id="qp-summary-icon" name="folder" size="96"/>
+                                        <label id="qp-summary-title" class="title-2 qp-summary-title"/>
+                                        <label id="qp-summary-sub" class="caption qp-summary-sub"/>
+                                    </box>
+                                </box>
+                                <box class="qp-footer">
+                                    <label id="qp-meta" class="caption qp-meta"/>
+                                    <label id="qp-counter" class="caption qp-counter"/>
+                                </box>
+                            </box>
                         </box>
                     </overlay>
                 </box>
