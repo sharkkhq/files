@@ -249,30 +249,13 @@
                 <button id="btn-redo" class="popover-seg-btn" icon="edit-redo-symbolic" tooltip="Nothing to redo" disabled="true" on-click="on_redo_click"/>
             </box>
             <box class="separator popover-sep"/>
-            <box class="popover-switch-row">
-                <box class="popover-switch-text">
-                    <label class="popover-row-title">Double-click to open folders</label>
-                    <label class="caption">Single-click selects folders</label>
-                </box>
-                <switch id="sw-dblclick" checked="true" on-toggle="on_toggle_dblclick"/>
-            </box>
-            <box class="popover-switch-row">
-                <label class="popover-row-title popover-grow">Sort Folders before Files</label>
-                <switch id="sw-dirs-first" checked="true" on-toggle="on_toggle_dirs_first"/>
-            </box>
-            <box class="separator popover-sep"/>
-            <label class="popover-section-hdr">Show in View</label>
-            <box class="popover-check-row">
-                <check-box id="chk-hidden" class="popover-grow" on-toggle="on_toggle_hidden_chk">Hidden Files</check-box>
-                <label class="keycap">Ctrl+H</label>
-            </box>
-            <box class="popover-check-row">
-                <check-box id="chk-preview" class="popover-grow" checked="true" on-toggle="on_toggle_preview_chk">File Preview (Column View)</check-box>
-            </box>
-            <box class="separator popover-sep"/>
             <box class="popover-quick-row">
                 <button id="btn-menu-new-folder" class="compact-btn popover-grow" icon="folder-new-symbolic" on-click="on_menu_new_folder">New Folder</button>
                 <button id="btn-menu-terminal" class="compact-btn popover-grow" icon="utilities-terminal-symbolic" on-click="on_menu_terminal">Terminal</button>
+            </box>
+            <box class="separator popover-sep"/>
+            <box class="popover-quick-row">
+                <button id="btn-menu-prefs" class="compact-btn popover-grow" icon="preferences-system-symbolic" tooltip="Files Preferences (Ctrl+,)" on-click="on_menu_preferences">Preferences…</button>
             </box>
         </box>
 

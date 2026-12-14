@@ -66,6 +66,7 @@ local S = {
     sort_dirs_first = true,
     singleclick_select = true,  -- true = double-click to navigate folders (single-click selects)
     show_preview = true,
+    default_view = "grid",      -- "grid" | "list" | "miller"
     bm_expanded = true,
     dev_expanded = true,
     grid_zoom = 2,              -- 64pt (100%)
@@ -1518,10 +1519,6 @@ function F.open_overlay(which)
     if which == "app_menu" then
         F.update_zoom_ui()
         F.update_undo_ui()
-        ui_set_checked("sw-dblclick", S.singleclick_select)
-        ui_set_checked("sw-dirs-first", S.sort_dirs_first)
-        ui_set_checked("chk-hidden", S.show_hidden)
-        ui_set_checked("chk-preview", S.show_preview)
         S.overlay = "app_menu"
         ui_show_popover("app-menu-card", "btn-menu", { placement = "bottom-end", offset = { 0, 6 } })
         return
@@ -1991,6 +1988,7 @@ function F.switch_tab(idx)
     ui_set_value("search-input", t.search)
     F.set_loc_mode((t.search ~= "") and "search" or "crumbs", false)
     F.load_dir(t.path, false)
+    if F.sync_menu_and_prefs then F.sync_menu_and_prefs() end
 end
 
 function F.close_tab(idx)
@@ -2630,12 +2628,14 @@ function F.set_view_mode(mode)
         F.update_zoom_ui()
         F.render_view()
     end
+    if F.sync_menu_and_prefs then F.sync_menu_and_prefs() end
 end
 
 function F.toggle_hidden()
     S.show_hidden = not S.show_hidden
     F.tab().show_hidden_override = false
-    ui_set_checked("chk-hidden", S.show_hidden)
+    if F.sync_menu_and_prefs then F.sync_menu_and_prefs() end
+    if F.save_prefs then F.save_prefs() end
     F.load_dir(F.tab().path, false)
     ui_show_toast(S.show_hidden and "Showing hidden files" or "Hiding hidden files")
 end
@@ -2853,17 +2853,9 @@ function on_zoom_in() F.step_zoom(1) end
 function on_zoom_reset() F.reset_zoom() end
 function on_undo_click() F.close_overlays(); F.do_undo() end
 function on_redo_click() F.close_overlays(); F.do_redo() end
-function on_toggle_dblclick(v) S.singleclick_select = (v == true) end
-function on_toggle_dirs_first(v)
-    S.sort_dirs_first = (v == true)
-    local t = F.tab()
-    S.visible = F.filter_and_sort(S.raw_entries, t.search, t.path, nil, t.show_hidden_override)
-    F.render_view()
-end
-function on_toggle_hidden_chk(v) S.show_hidden = (v == true); F.tab().show_hidden_override = false; F.load_dir(F.tab().path, false) end
-function on_toggle_preview_chk(v) S.show_preview = (v == true); if F.tab().view_mode == "miller" then F.update_miller_right() end end
 function on_menu_new_folder() F.close_overlays(); F.new_folder_now() end
 function on_menu_terminal() F.close_overlays(); local tp = F.tab().path; F.open_app("/Applications/Terminal.app", tp); ui_show_toast("Opening Terminal in " .. tp) end
+function on_menu_preferences() F.close_overlays(); if app and app.open_preferences then app:open_preferences() end end
 
 -- TabBar callbacks
 function on_new_tab() F.create_tab("/Home") end
@@ -3815,78 +3807,420 @@ function F.load_initial_dir()
     F.load_dir("/Home", false)
 end
 
+local PREFS_PATH = "/Settings/Files/config.toml"
+
+local function view_mode_to_choice_idx(mode)
+    if mode == "list" then return 1 end
+    if mode == "miller" then return 2 end
+    return 0
+end
+
+local function choice_to_view_mode(val)
+    if val == 1 or val == "list" or val == "List" then return "list" end
+    if val == 2 or val == "miller" or val == "columns" or val == "Columns" then return "miller" end
+    return "grid"
+end
+
+function F.reload_current()
+    S.open_with_apps = nil
+    F.load_dir(F.tab().path, false)
+    F.refresh_volume()
+end
+
+function F.is_text_input_active()
+    return S.loc_mode == "edit" or S.loc_mode == "search" or S.prompt_mode ~= nil
+        or S.overlay == "props" or S.overlay == "bulk_rename" or S.overlay == "conflict"
+end
+
+function F.save_prefs()
+    if app and app.prefs_save then
+        app:prefs_save(PREFS_PATH, {
+            double_click_open = (S.singleclick_select == true),
+            sort_dirs_first   = (S.sort_dirs_first == true),
+            show_hidden       = (S.show_hidden == true),
+            show_preview      = (S.show_preview == true),
+            default_view      = S.default_view or "grid",
+        })
+    end
+end
+
+function F.load_prefs()
+    if not (app and app.prefs_load) then return end
+    local p = app:prefs_load(PREFS_PATH)
+    if type(p) ~= "table" then return end
+    if type(p.double_click_open) == "boolean" then S.singleclick_select = p.double_click_open end
+    if type(p.sort_dirs_first) == "boolean" then S.sort_dirs_first = p.sort_dirs_first end
+    if type(p.show_hidden) == "boolean" then S.show_hidden = p.show_hidden end
+    if type(p.show_preview) == "boolean" then S.show_preview = p.show_preview end
+    if type(p.default_view) == "string" or type(p.default_view) == "number" then
+        S.default_view = choice_to_view_mode(p.default_view)
+        S.tabs[1].view_mode = S.default_view
+    end
+end
+
+F.load_prefs()
 F.init_theme()
 F.apply_zoom_classes()
 F.update_zoom_ui()
 F.update_undo_ui()
+F.update_view_switcher()
 F.load_initial_dir()
 F.refresh_volume()
 
--- ---- macOS Global Menu Bar for Files.app ----
+-- ---- macOS Global Menu Bar & Persisted Preferences for Files.app ----
 if app and app.menu then
+    local pref_dblclick = {
+        section = "Browsing",
+        key = "double_click_open",
+        label = "Double-click to open folders",
+        description = "Single-click selects folders; double-click navigates into them",
+        type = "switch",
+        value = (S.singleclick_select == true),
+        on_change = function(v)
+            S.singleclick_select = (v == true)
+            F.save_prefs()
+        end,
+    }
+    local pref_dirs_first = {
+        key = "sort_dirs_first",
+        label = "Sort folders before files",
+        description = "Keep folders grouped at the top of directory listings",
+        type = "switch",
+        value = (S.sort_dirs_first == true),
+        on_change = function(v)
+            S.sort_dirs_first = (v == true)
+            local t = F.tab()
+            S.visible = F.filter_and_sort(S.raw_entries, t.search, t.path, nil, t.show_hidden_override)
+            F.render_view()
+            F.save_prefs()
+        end,
+    }
+    local pref_hidden = {
+        section = "Display",
+        key = "show_hidden",
+        label = "Show hidden files",
+        description = "Display dotfiles and hidden system entries in folder listings",
+        type = "switch",
+        value = (S.show_hidden == true),
+        on_change = function(v)
+            S.show_hidden = (v == true)
+            F.tab().show_hidden_override = false
+            F.sync_menu_and_prefs()
+            F.save_prefs()
+            F.load_dir(F.tab().path, false)
+        end,
+    }
+    local pref_preview = {
+        key = "show_preview",
+        label = "File preview in Column View",
+        description = "Show file inspector and media preview in the right column",
+        type = "switch",
+        value = (S.show_preview == true),
+        on_change = function(v)
+            S.show_preview = (v == true)
+            if F.tab().view_mode == "miller" then F.update_miller_right() end
+            F.save_prefs()
+        end,
+    }
+    local pref_default_view = {
+        key = "default_view",
+        label = "Default View",
+        description = "Preferred layout for browsing folders",
+        type = "choice",
+        options = { "Grid", "List", "Columns" },
+        value = view_mode_to_choice_idx(S.default_view),
+        on_change = function(idx)
+            local mode = choice_to_view_mode(idx)
+            S.default_view = mode
+            F.set_view_mode(mode)
+            F.save_prefs()
+        end,
+    }
+
+    function F.sync_menu_and_prefs()
+        pref_dblclick.value = (S.singleclick_select == true)
+        pref_dirs_first.value = (S.sort_dirs_first == true)
+        pref_hidden.value = (S.show_hidden == true)
+        pref_preview.value = (S.show_preview == true)
+        pref_default_view.value = view_mode_to_choice_idx(S.default_view)
+        local vm = F.tab().view_mode
+        app:menu_set("view.hidden", { checked = (S.show_hidden == true) })
+        app:menu_set("view.grid",   { checked = (vm == "grid") })
+        app:menu_set("view.list",   { checked = (vm == "list") })
+        app:menu_set("view.miller", { checked = (vm == "miller") })
+    end
+
+    local function select_all_files()
+        local t = F.tab()
+        if #S.visible == 0 then
+            app:toast("Folder is empty")
+            return
+        end
+        t.selected = {}
+        for i = 1, #S.visible do t.selected[i] = true end
+        t.anchor_idx, t.cursor_idx = 1, #S.visible
+        F.sync_sel_visuals()
+        app:toast("Selected " .. F.fmt_items(#S.visible))
+    end
+
     app:menu({
         preferences = {
             title = "Files Preferences",
+            width = 480,
+            height = 460,
             items = {
-                {
-                    key = "show_hidden",
-                    label = "Show Hidden Files",
-                    description = "Display dotfiles and hidden system entries in folder listings",
-                    type = "switch",
-                    value = (S.show_hidden == true),
-                    on_change = function(v)
-                        S.show_hidden = v
-                        app:menu_set("view.hidden", { checked = v })
-                        F.reload_current()
-                    end,
-                },
+                pref_dblclick,
+                pref_dirs_first,
+                pref_hidden,
+                pref_preview,
+                pref_default_view,
             },
         },
         help = {
             title = "Files Help",
             sections = {
-                { heading = "Managing Applications", body = "Drag any .app bundle into /Applications to install it, or delete it to uninstall — Wingull and the Pelipper dock update in real time." },
-                { heading = "Navigation & Tabs", body = "Use Ctrl+T for a new tab, Ctrl+F to search the active folder, and Ctrl+R to refresh." },
+                { heading = "Managing Applications", body = "Drag any .app bundle into /Applications to install it, or move it to Trash to uninstall — Wingull and the Pelipper dock update in real time." },
+                { heading = "Browsing & Views", body = "Switch between Grid (Ctrl+1), List (Ctrl+2), and Column View (Ctrl+3). Use Ctrl+L to edit the path directly or Ctrl+F to search the current folder." },
+                { heading = "File Operations", body = "Cut, Copy, Paste, Rename (F2), and Move to Trash (Delete) support multi-selection, conflict resolution, and full Undo/Redo (Ctrl+Z / Ctrl+Shift+Z)." },
             },
         },
         standard = {
-            file = {
-                new_window = function()
-                    if app.open then app:open("/Applications/Files.app") end
-                end,
-                new_tab = function()
-                    if on_new_tab then on_new_tab() end
-                end,
-            },
-            edit = {
-                find = function() ui_focus("search-entry") end,
-            },
-            view = {
-                zoom_in = function()
-                    if on_zoom_in then on_zoom_in() end
-                end,
-                zoom_out = function()
-                    if on_zoom_out then on_zoom_out() end
-                end,
-                zoom_reset = function()
-                    if on_zoom_reset then on_zoom_reset() end
-                end,
-                refresh = function()
-                    if F.reload_current then F.reload_current() end
-                end,
-            },
+            file = false,
+            edit = false,
+            view = false,
         },
         menus = {
+            {
+                id = "file",
+                title = "File",
+                items = {
+                    {
+                        id = "new_window",
+                        label = "New Window",
+                        shortcut = "Ctrl+N",
+                        on_action = function()
+                            if app.open then app:open("/Applications/Files.app") end
+                        end,
+                    },
+                    {
+                        id = "new_tab",
+                        label = "New Tab",
+                        shortcut = "Ctrl+T",
+                        on_action = function() on_new_tab() end,
+                    },
+                    {
+                        id = "new_folder",
+                        label = "New Folder",
+                        shortcut = "Ctrl+Shift+N",
+                        on_action = function() F.new_folder_now() end,
+                    },
+                    { separator = true },
+                    {
+                        id = "terminal",
+                        label = "Open Terminal Here",
+                        on_action = function() on_menu_terminal() end,
+                    },
+                    {
+                        id = "properties",
+                        label = "Properties…",
+                        shortcut = "Alt+Enter",
+                        on_action = function() F.open_properties(nil) end,
+                    },
+                    { separator = true },
+                    {
+                        id = "close_tab",
+                        label = "Close Tab",
+                        on_action = function() F.close_tab(S.active_tab) end,
+                    },
+                    {
+                        id = "close_window",
+                        label = "Close Window",
+                        shortcut = "Ctrl+W",
+                        on_action = function(w)
+                            if w then w:close() else ui_close() end
+                        end,
+                    },
+                },
+            },
+            {
+                id = "edit",
+                title = "Edit",
+                items = {
+                    {
+                        id = "undo",
+                        label = "Undo",
+                        shortcut = "Ctrl+Z",
+                        on_action = function() F.do_undo() end,
+                    },
+                    {
+                        id = "redo",
+                        label = "Redo",
+                        shortcut = "Ctrl+Shift+Z",
+                        on_action = function() F.do_redo() end,
+                    },
+                    { separator = true },
+                    {
+                        id = "cut",
+                        label = "Cut",
+                        shortcut = "Ctrl+X",
+                        on_action = function()
+                            if F.is_text_input_active() then
+                                __edit_action("cut")
+                            else
+                                F.set_clipboard("cut")
+                            end
+                        end,
+                    },
+                    {
+                        id = "copy",
+                        label = "Copy",
+                        shortcut = "Ctrl+C",
+                        on_action = function()
+                            if F.is_text_input_active() then
+                                __edit_action("copy")
+                            else
+                                F.set_clipboard("copy")
+                            end
+                        end,
+                    },
+                    {
+                        id = "paste",
+                        label = "Paste",
+                        shortcut = "Ctrl+V",
+                        on_action = function()
+                            if F.is_text_input_active() then
+                                __edit_action("paste")
+                            else
+                                F.start_paste(F.tab().path)
+                            end
+                        end,
+                    },
+                    {
+                        id = "select_all",
+                        label = "Select All",
+                        shortcut = "Ctrl+A",
+                        on_action = function()
+                            if F.is_text_input_active() then
+                                __edit_action("select_all")
+                            else
+                                select_all_files()
+                            end
+                        end,
+                    },
+                    { separator = true },
+                    {
+                        id = "rename",
+                        label = "Rename",
+                        shortcut = "F2",
+                        on_action = function() F.start_rename() end,
+                    },
+                    {
+                        id = "trash",
+                        label = "Move to Trash",
+                        shortcut = "Delete",
+                        destructive = true,
+                        on_action = function()
+                            if F.sel_count() == 0 then
+                                app:toast("Select items to move to Trash")
+                            else
+                                F.request_delete(false)
+                            end
+                        end,
+                    },
+                    { separator = true },
+                    {
+                        id = "find",
+                        label = "Find…",
+                        shortcut = "Ctrl+F",
+                        on_action = function() F.set_loc_mode("search", true) end,
+                    },
+                },
+            },
+            {
+                id = "view",
+                title = "View",
+                items = {
+                    {
+                        id = "zoom_in",
+                        label = "Zoom In",
+                        shortcut = "Ctrl++",
+                        on_action = function() on_zoom_in() end,
+                    },
+                    {
+                        id = "zoom_out",
+                        label = "Zoom Out",
+                        shortcut = "Ctrl+-",
+                        on_action = function() on_zoom_out() end,
+                    },
+                    {
+                        id = "zoom_reset",
+                        label = "Actual Size",
+                        shortcut = "Ctrl+0",
+                        on_action = function() on_zoom_reset() end,
+                    },
+                    { separator = true },
+                    {
+                        id = "grid",
+                        label = "Grid View",
+                        shortcut = "Ctrl+1",
+                        checked = (F.tab().view_mode == "grid"),
+                        on_action = function() F.set_view_mode("grid") end,
+                    },
+                    {
+                        id = "list",
+                        label = "List View",
+                        shortcut = "Ctrl+2",
+                        checked = (F.tab().view_mode == "list"),
+                        on_action = function() F.set_view_mode("list") end,
+                    },
+                    {
+                        id = "miller",
+                        label = "Column View",
+                        shortcut = "Ctrl+3",
+                        checked = (F.tab().view_mode == "miller"),
+                        on_action = function() F.set_view_mode("miller") end,
+                    },
+                    { separator = true },
+                    {
+                        id = "hidden",
+                        label = "Show Hidden Files",
+                        shortcut = "Ctrl+H",
+                        checked = (S.show_hidden == true),
+                        on_action = function() F.toggle_hidden() end,
+                    },
+                    {
+                        id = "refresh",
+                        label = "Refresh",
+                        shortcut = "Ctrl+R",
+                        on_action = function() on_refresh_click() end,
+                    },
+                    { separator = true },
+                    {
+                        id = "maximize",
+                        label = "Toggle Maximize",
+                        shortcut = "F11",
+                        on_action = function(w)
+                            if w then w:toggle_maximize() end
+                        end,
+                    },
+                },
+            },
             {
                 id = "go",
                 title = "Go",
                 items = {
-                    { id = "home", label = "Home", on_action = function() F.load_dir("/Home", true) end },
-                    { id = "apps", label = "Applications", on_action = function() F.load_dir("/Applications", true) end },
-                    { id = "docs", label = "Documents", on_action = function() F.load_dir("/Home/Documents", true) end },
-                    { id = "pics", label = "Pictures", on_action = function() F.load_dir("/Home/Pictures", true) end },
+                    { id = "back",     label = "Back",          shortcut = "Alt+Left",  on_action = function() on_nav_back() end },
+                    { id = "forward",  label = "Forward",       shortcut = "Alt+Right", on_action = function() on_nav_forward() end },
+                    { id = "up",       label = "Up",            shortcut = "Alt+Up",    on_action = function() on_nav_up() end },
+                    { id = "location", label = "Edit Location", shortcut = "Ctrl+L",    on_action = function() F.set_loc_mode("edit", true) end },
                     { separator = true },
-                    { id = "trash", label = "Trash", on_action = function() F.load_dir("/Trash", true) end },
+                    { id = "home",     label = "Home",          on_action = function() F.load_dir("/Home", true) end },
+                    { id = "apps",     label = "Applications",  on_action = function() F.load_dir("/Applications", true) end },
+                    { id = "docs",     label = "Documents",     on_action = function() F.load_dir("/Home/Documents", true) end },
+                    { id = "pics",     label = "Pictures",      on_action = function() F.load_dir("/Home/Pictures", true) end },
+                    { id = "settings", label = "Settings",      on_action = function() F.load_dir("/Settings", true) end },
+                    { id = "trash",    label = "Trash",         on_action = function() F.load_dir("/Trash", true) end },
+                    { id = "root",     label = "Root (/)",      on_action = function() F.load_dir("/", true) end },
                 },
             },
         },
