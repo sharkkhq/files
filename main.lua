@@ -57,7 +57,7 @@ local C = {
 local S = {
     -- Preferences & zoom levels
     show_hidden = false,
-    sort_by = "name",           -- "name" | "size" | "type" | "kind"
+    sort_by = "name",           -- "name" | "size" | "type"
     sort_asc = true,
     sort_dirs_first = true,
     singleclick_select = true,  -- true = double-click to navigate folders (single-click selects)
@@ -472,24 +472,16 @@ function F.entry_kind(ent)
     if F.ends_with(lo, ".uiml") then return "UIML Layout" end
     if F.ends_with(lo, ".css") then return "Stylesheet" end
     if F.ends_with(lo, ".md") then return "Markdown" end
-    if F.ends_with(lo, ".vex") or F.ends_with(lo, ".vexb") then return "VEX Graphic" end
+    if F.ends_with(lo, ".vex") or F.ends_with(lo, ".vexb") then return "VEX Image" end
+    if F.ends_with(lo, ".png") then return "PNG Image" end
+    if F.ends_with(lo, ".jpg") or F.ends_with(lo, ".jpeg") then return "JPEG Image" end
+    if F.ends_with(lo, ".qoi") then return "QOI Image" end
     if F.is_image(ent.name) then return "Image" end
     if F.ends_with(lo, ".txt") then return "Plain Text" end
     if F.ends_with(lo, ".glyf") then return "GLYF Font" end
     if F.ends_with(lo, ".vpk") then return "VPK Icon Pack" end
     if F.ends_with(lo, ".grd") then return "Archive" end
     return "File"
-end
-
-function F.storage_tag(ent)
-    if ent.generation ~= nil and ent.generation > 0 then
-        return "Gen #" .. tostring(ent.generation)
-    end
-    if F.is_app_bundle(ent) then return "Application Bundle" end
-    if ent.is_dir then return "GFS Dir" end
-    local lo = string.lower(ent.name or "")
-    if F.ends_with(lo, ".exe") then return "EXE1 Image" end
-    return "GFS CoW"
 end
 
 function F.parse_idx(node_id, prefix)
@@ -712,9 +704,6 @@ function F.entry_before(a, b, base_dir, allow_h)
     elseif S.sort_by == "type" then
         local ta, tb = string.lower(F.entry_kind(a)), string.lower(F.entry_kind(b))
         cmp = (ta < tb) and -1 or ((ta > tb) and 1 or 0)
-    elseif S.sort_by == "kind" then
-        local ka, kb = string.lower(F.storage_tag(a)), string.lower(F.storage_tag(b))
-        cmp = (ka < kb) and -1 or ((ka > kb) and 1 or 0)
     end
     if cmp == 0 then cmp = F.cmp_names(F.entry_display_name(base_dir, a), F.entry_display_name(base_dir, b)) end
     if S.sort_asc then return cmp < 0 end
@@ -895,7 +884,7 @@ end
 
 function F.update_sort_headers()
     local ico = S.sort_asc and "pan-up-symbolic" or "pan-down-symbolic"
-    local cols = { { "name", "sort-icon-name" }, { "size", "sort-icon-size" }, { "type", "sort-icon-type" }, { "kind", "sort-icon-kind" } }
+    local cols = { { "name", "sort-icon-name" }, { "size", "sort-icon-size" }, { "type", "sort-icon-type" } }
     for i = 1, #cols do
         if S.sort_by == cols[i][1] then
             ui_set_icon(cols[i][2], ico)
@@ -1103,7 +1092,7 @@ function F.update_trash_bar()
         ui_set_text("trash-bar-info", tostring(sc) .. " selected in Trash")
     else
         ui_set_text("btn-trash-restore", "Restore All")
-        ui_set_text("btn-trash-empty", "Empty the Trash")
+        ui_set_text("btn-trash-empty", "Empty Trash")
         ui_set_text("trash-bar-info", (total == 0) and "Trash is empty" or (F.fmt_items(total) .. " in Trash"))
     end
 end
@@ -1227,9 +1216,9 @@ end
 function F.update_undo_ui()
     local u, r = S.undo[#S.undo], S.redo[#S.redo]
     ui_set_disabled("btn-undo", u == nil)
-    ui_set_tooltip("btn-undo", u ~= nil and ("Undo " .. u.label .. " (Ctrl+Z)") or "No operation to undo")
+    ui_set_tooltip("btn-undo", u ~= nil and ("Undo " .. u.label .. " (Ctrl+Z)") or "Nothing to undo")
     ui_set_disabled("btn-redo", r == nil)
-    ui_set_tooltip("btn-redo", r ~= nil and ("Redo " .. r.label .. " (Ctrl+Shift+Z)") or "No operation to redo")
+    ui_set_tooltip("btn-redo", r ~= nil and ("Redo " .. r.label .. " (Ctrl+Shift+Z)") or "Nothing to redo")
 end
 
 function F.close_overlays()
@@ -1335,7 +1324,7 @@ function F.update_miller_right()
         if #sub == 0 then
             ui_add_class("miller-right-list", "hidden")
             ui_remove_class("miller-right-empty", "hidden")
-            ui_set_text("miller-right-empty-lbl", "This Folder does not contain any files")
+            ui_set_text("miller-right-empty-lbl", "This folder is empty")
         else
             ui_add_class("miller-right-empty", "hidden")
             ui_remove_class("miller-right-list", "hidden")
@@ -1382,7 +1371,7 @@ function F.update_miller_right()
             local _, _, b = F.deep_stats(fp)
             sz_bytes = b
         end
-        ui_set_text("insp-size", F.fmt_bytes(sz_bytes))
+        ui_set_text("insp-size", F.fmt_size(sz_bytes))
         ui_set_text("insp-kind", F.entry_kind(ent))
         ui_set_text("insp-path", fp)
         if mres ~= nil and mres.ok and mres.width and mres.height then
@@ -1392,18 +1381,15 @@ function F.update_miller_right()
             ui_add_class("insp-res-row", "hidden")
         end
         if F.is_app_bundle(ent) then
-            ui_set_text("insp-type-detail", "Application Bundle")
-            ui_set_text("btn-insp-open", "Launch")
+            ui_set_text("btn-insp-open", "Open")
             ui_add_class("btn-insp-code", "hidden")
             if ent.is_dir then ui_remove_class("btn-insp-contents", "hidden")
             else ui_add_class("btn-insp-contents", "hidden") end
         elseif F.is_text_file(ent.name) then
-            ui_set_text("insp-type-detail", F.storage_tag(ent) .. " (UTF-8)")
             ui_set_text("btn-insp-open", "Open")
             ui_add_class("btn-insp-contents", "hidden")
             ui_remove_class("btn-insp-code", "hidden")
         else
-            ui_set_text("insp-type-detail", F.storage_tag(ent))
             ui_set_text("btn-insp-open", "Open")
             ui_add_class("btn-insp-contents", "hidden")
             ui_add_class("btn-insp-code", "hidden")
@@ -1422,11 +1408,11 @@ function F.config_empty(t, tid, sid, bid)
         if sid ~= nil then ui_set_text(sid, "Press Ctrl+H or click Show to reveal hidden items.") end
         if bid ~= nil then ui_set_text(bid, "Show"); ui_remove_class(bid, "hidden") end
     elseif t.path == "/Trash" then
-        ui_set_text(tid, "Trash does not contain any files")
+        ui_set_text(tid, "Trash is empty")
         if sid ~= nil then ui_set_text(sid, "Items moved to Trash will appear here.") end
         if bid ~= nil then ui_add_class(bid, "hidden") end
     else
-        ui_set_text(tid, "This Folder does not contain any files")
+        ui_set_text(tid, "This folder is empty")
         if sid ~= nil then ui_set_text(sid, "Right-click or press Ctrl+Shift+N to create a folder.") end
         if bid ~= nil then ui_add_class(bid, "hidden") end
     end
@@ -1526,7 +1512,6 @@ function F.render_view()
                     end
                     ui_add(row, { tag = "label", class = "caption list-row-size" .. stc, text = sz })
                     ui_add(row, { tag = "label", class = "caption list-row-type" .. stc, text = F.entry_kind(ent) })
-                    ui_add(row, { tag = "label", class = "caption list-row-rev" .. stc, text = F.storage_tag(ent) })
                 end
             end
         end
@@ -2125,10 +2110,10 @@ function F.update_bulk_preview()
         elseif S.bulk_mode == 2 then base = F.replace_plain(stem, S.bulk_find, S.bulk_sub) end
         local seq = S.bulk_seq and ("-" .. tostring(S.bulk_seq_start + i - 1)) or ""
         local nn = F.trim(S.bulk_prefix .. base .. S.bulk_suffix .. seq) .. ext
-        local st, bcls = "VALID", "bulk-badge-ok"
-        if not F.valid_name(nn) then st, bcls, errs = "INVALID", "bulk-badge-err", errs + 1
-        elseif nn == it.name then st, bcls = "UNCHANGED", "bulk-badge-same"
-        elseif seen[nn] or (ex[nn] and (not sel_names[nn])) then st, bcls, errs = "CONFLICT", "bulk-badge-err", errs + 1
+        local st, bcls = "Ready", "bulk-badge-ok"
+        if not F.valid_name(nn) then st, bcls, errs = "Invalid", "bulk-badge-err", errs + 1
+        elseif nn == it.name then st, bcls = "No change", "bulk-badge-same"
+        elseif seen[nn] or (ex[nn] and (not sel_names[nn])) then st, bcls, errs = "Conflict", "bulk-badge-err", errs + 1
         else chg = chg + 1 end
         seen[nn] = true
         table.insert(S.bulk_plan, { old_path = F.join(t.path, it.name), new_path = F.join(t.path, nn), status = st })
@@ -2280,6 +2265,8 @@ function F.open_properties(custom_path)
     ui_set_value("props-tabs", 0)
     ui_set_active("props-stack", "props-tab-general")
     ui_add_class("props-res-row", "hidden")
+    local vol_cap = (S.vol_total > 0) and ("Ruby HD (" .. F.fmt_size(S.vol_total) .. ")") or "Ruby HD"
+    ui_set_text("props-volume-cap", vol_cap)
     if #S.props_items == 1 then
         local it = S.props_items[1]
         local is_app = F.is_app_bundle(it)
@@ -2296,8 +2283,8 @@ function F.open_properties(custom_path)
             ui_add_class("props-multi-title", "hidden")
             ui_set_value("props-name-input", disp)
         end
-        ui_set_text("props-subtitle", it.is_vol and "Root GFS Volume" or F.entry_kind(it))
-        ui_set_text("props-type", it.is_vol and "GFS Volume" or F.entry_kind(it))
+        ui_set_text("props-subtitle", it.is_vol and "System Drive" or F.entry_kind(it))
+        ui_set_text("props-type", it.is_vol and "Drive" or F.entry_kind(it))
         ui_set_text("props-location", it.full_path)
         if it.is_dir then
             local dc, fc, b = F.deep_stats(it.full_path)
@@ -2306,23 +2293,23 @@ function F.open_properties(custom_path)
             ui_remove_class("props-contains-row", "hidden")
             if is_app then
                 ui_add_class("props-usage-box", "hidden")
-                ui_set_text("props-obj-kind", "Application Bundle")
-                ui_set_text("props-isolation", "Isolated Proc / VmSpace / Job")
+                ui_set_text("props-obj-kind", "Application")
+                ui_set_text("props-isolation", "Sandboxed app")
             else
                 ui_remove_class("props-usage-box", "hidden")
                 ui_set_value("props-usage-bar", S.vol_permille)
                 local vol_tot = (S.vol_total > 0) and S.vol_total or math.max(S.vol_used, 1)
                 local vol_free = (S.vol_total > 0) and S.vol_free or math.max(0, vol_tot - S.vol_used)
                 ui_set_text("props-usage-caption", F.fmt_size(vol_free) .. " free out of " .. F.fmt_size(vol_tot))
-                ui_set_text("props-obj-kind", it.is_vol and "Root Directory (GFS)" or "Directory Inode (GFS)")
-                ui_set_text("props-isolation", "Scoped handle traversal")
+                ui_set_text("props-obj-kind", it.is_vol and "Drive" or "Folder")
+                ui_set_text("props-isolation", "Read and write")
             end
         else
             ui_set_text("props-size", F.fmt_bytes(it.size))
             ui_add_class("props-contains-row", "hidden")
             ui_add_class("props-usage-box", "hidden")
-            ui_set_text("props-obj-kind", F.storage_tag(it))
-            ui_set_text("props-isolation", is_app and "Isolated Proc / VmSpace / Job" or "Read/Write under storage_folder")
+            ui_set_text("props-obj-kind", F.entry_kind(it))
+            ui_set_text("props-isolation", is_app and "Sandboxed app" or "Read and write")
         end
     else
         local dc, fc, b = 0, 0, 0
@@ -2339,8 +2326,8 @@ function F.open_properties(custom_path)
         ui_set_text("props-location", t.path)
         ui_add_class("props-contains-row", "hidden")
         ui_add_class("props-usage-box", "hidden")
-        ui_set_text("props-obj-kind", "Mixed GFS objects")
-        ui_set_text("props-isolation", "Scoped handle traversal")
+        ui_set_text("props-obj-kind", "Multiple items")
+        ui_set_text("props-isolation", "Read and write")
     end
     F.open_overlay("props")
 end
@@ -2704,7 +2691,7 @@ function on_trash_sidebar_context(nid, x, y)
         { id = "open", label = "Open", icon = "document-open-symbolic" },
         { id = "open_tab", label = "Open in New Tab", icon = "tab-new-symbolic" },
         { separator = true },
-        { id = "empty_trash", label = "Empty the Trash…", icon = "edit-delete-symbolic", destructive = true, disabled = (raw == nil or #raw == 0) },
+        { id = "empty_trash", label = "Empty Trash…", icon = "edit-delete-symbolic", destructive = true, disabled = (raw == nil or #raw == 0) },
     }, "on_trash_sidebar_menu_action")
 end
 
@@ -2839,7 +2826,6 @@ end
 function on_sort_name() F.set_sort("name") end
 function on_sort_size() F.set_sort("size") end
 function on_sort_type() F.set_sort("type") end
-function on_sort_kind() F.set_sort("kind") end
 
 function on_badge_toggle(nid)
     local idx = F.parse_idx(nid, "gsel-")
@@ -2909,7 +2895,7 @@ function on_item_context(nid, x, y)
     local has_clip = (S.clip.mode ~= nil and #S.clip.items > 0)
     local is_app = F.is_app_bundle(ent)
     local is_pdir = F.is_plain_dir(ent)
-    local open_lbl = (sc == 1 and is_app) and "Launch Application" or "Open"
+    local open_lbl = "Open"
     local items = { { id = "open", label = open_lbl, icon = "document-open-symbolic", accel = "Enter" } }
     if sc == 1 and is_app and ent.is_dir then
         table.insert(items, { id = "package_contents", label = "Show Package Contents", icon = "folder-open-symbolic" })
@@ -3107,7 +3093,7 @@ function on_bulk_apply()
     local used_tmp = {}
     for i = 1, #S.bulk_plan do
         local p = S.bulk_plan[i]
-        if p.status == "VALID" and p.old_path ~= p.new_path then
+        if p.status == "Ready" and p.old_path ~= p.new_path then
             local dir = F.parent(p.old_path)
             local leaf = F.leaf(p.old_path)
             local nonce = 0

@@ -515,7 +515,7 @@ button.flat.loc-hint-btn:active {
     font-weight: medium;
 }
 
-/* ---- List View (28pt 4-Column Header + 5 Zoom Levels) ---- */
+/* ---- List View (28pt 3-Column Header + 5 Zoom Levels) ---- */
 
 .col-header {
     display: flex;
@@ -566,11 +566,6 @@ button.flat.loc-hint-btn:active {
 
 .col-type-cell {
     width: 134pt;
-    shrink: 0;
-}
-
-.col-rev-cell {
-    width: 104pt;
     shrink: 0;
 }
 
@@ -657,13 +652,6 @@ button.flat.loc-hint-btn:active {
     width: 134pt;
     shrink: 0;
     text-align: start;
-    text-overflow: ellipsis;
-}
-
-.list-row-rev {
-    width: 104pt;
-    shrink: 0;
-    text-align: end;
     text-overflow: ellipsis;
 }
 

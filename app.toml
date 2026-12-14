@@ -1,6 +1,6 @@
 name = "Files"
 identifier = "ruby.files"
-summary = "Browse folders, manage files, and launch installed application bundles"
+summary = "Browse folders, manage files, and open apps"
 category = "System"
 runtime = "kahlua"
 entry = "main.lua"

@@ -104,7 +104,7 @@
                     <box id="trash-bar" class="trash-bar hidden">
                         <label id="trash-bar-info" class="caption trash-bar-info">Trash</label>
                         <button id="btn-trash-restore" class="compact-btn" on-click="on_trash_restore_action">Restore All</button>
-                        <button id="btn-trash-empty" class="compact-btn destructive" on-click="on_trash_empty_action">Empty the Trash</button>
+                        <button id="btn-trash-empty" class="compact-btn destructive" on-click="on_trash_empty_action">Empty Trash</button>
                     </box>
 
                     <box id="prompt-bar" class="prompt-bar hidden">
@@ -121,7 +121,7 @@
                                 <scroll-view id="grid-scroll" class="view" on-context-menu="on_bg_context_menu">
                                     <box id="grid-empty" class="empty-box hidden">
                                         <icon id="grid-empty-icon" name="folder-symbolic" size="48"/>
-                                        <label id="grid-empty-title" class="empty-title">This Folder does not contain any files</label>
+                                        <label id="grid-empty-title" class="empty-title">This folder is empty</label>
                                         <label id="grid-empty-sub" class="caption empty-sub">Right-click or press Ctrl+Shift+N to create a folder.</label>
                                         <button id="btn-grid-show-hidden" class="compact-btn hidden" on-click="on_toggle_folder_hidden">Show</button>
                                     </box>
@@ -143,15 +143,11 @@
                                         <label class="col-hdr-label">Type</label>
                                         <icon id="sort-icon-type" class="hidden" name="pan-up-symbolic" size="12"/>
                                     </box>
-                                    <box id="col-sort-kind" class="col-hdr-cell col-rev-cell" on-click="on_sort_kind">
-                                        <label class="col-hdr-label col-hdr-end">Kind</label>
-                                        <icon id="sort-icon-kind" class="hidden" name="pan-up-symbolic" size="12"/>
-                                    </box>
                                 </box>
                                 <scroll-view id="list-scroll" class="view" on-context-menu="on_bg_context_menu">
                                     <box id="list-empty" class="empty-box hidden">
                                         <icon id="list-empty-icon" name="folder-symbolic" size="48"/>
-                                        <label id="list-empty-title" class="empty-title">This Folder does not contain any files</label>
+                                        <label id="list-empty-title" class="empty-title">This folder is empty</label>
                                         <label id="list-empty-sub" class="caption empty-sub">Right-click or press Ctrl+Shift+N to create a folder.</label>
                                         <button id="btn-list-show-hidden" class="compact-btn hidden" on-click="on_toggle_folder_hidden">Show</button>
                                     </box>
@@ -171,7 +167,7 @@
                                         <scroll-view id="miller-left-scroll" class="view" on-context-menu="on_bg_context_menu">
                                             <box id="miller-empty" class="empty-box hidden">
                                                 <icon name="folder-symbolic" size="36"/>
-                                                <label id="miller-empty-title" class="dim-label">This Folder does not contain any files</label>
+                                                <label id="miller-empty-title" class="dim-label">This folder is empty</label>
                                                 <button id="btn-miller-show-hidden" class="compact-btn hidden" on-click="on_toggle_folder_hidden">Show</button>
                                             </box>
                                             <box id="miller-left-list" class="miller-list miller-z32"/>
@@ -206,10 +202,6 @@
                                                         <label class="caption insp-key">Location:</label>
                                                         <label id="insp-path" class="monospace insp-val"/>
                                                     </box>
-                                                    <box class="insp-meta-row">
-                                                        <label class="caption insp-key">Storage:</label>
-                                                        <label id="insp-type-detail" class="insp-val"/>
-                                                    </box>
                                                 </box>
                                                 <box class="insp-actions">
                                                     <button id="btn-insp-open" class="suggested compact-btn" icon="document-open-symbolic" on-click="on_insp_open">Open</button>
@@ -231,7 +223,7 @@
                             <box id="view-not-found-pane" class="view-pane view">
                                 <box class="empty-box">
                                     <icon name="folder-new" size="48"/>
-                                    <label class="title-1 dim-label">This Folder Does Not Exist</label>
+                                    <label class="title-1 dim-label">Folder Not Found</label>
                                     <label id="not-found-sub" class="caption empty-sub">The folder can&apos;t be found.</label>
                                     <button id="btn-create-missing" class="suggested" icon="folder-new-symbolic" on-click="on_create_missing_folder">Create</button>
                                 </box>
@@ -253,13 +245,13 @@
                 <button id="btn-zoom-in" class="popover-seg-btn" icon="zoom-in-symbolic" tooltip="Zoom In (Ctrl++)" on-click="on_zoom_in"/>
             </box>
             <box class="linked popover-btn-row">
-                <button id="btn-undo" class="popover-seg-btn" icon="edit-undo-symbolic" tooltip="No operation to undo" disabled="true" on-click="on_undo_click"/>
-                <button id="btn-redo" class="popover-seg-btn" icon="edit-redo-symbolic" tooltip="No operation to redo" disabled="true" on-click="on_redo_click"/>
+                <button id="btn-undo" class="popover-seg-btn" icon="edit-undo-symbolic" tooltip="Nothing to undo" disabled="true" on-click="on_undo_click"/>
+                <button id="btn-redo" class="popover-seg-btn" icon="edit-redo-symbolic" tooltip="Nothing to redo" disabled="true" on-click="on_redo_click"/>
             </box>
             <box class="separator popover-sep"/>
             <box class="popover-switch-row">
                 <box class="popover-switch-text">
-                    <label class="popover-row-title">Double-click to Navigate</label>
+                    <label class="popover-row-title">Double-click to open folders</label>
                     <label class="caption">Single-click selects folders</label>
                 </box>
                 <switch id="sw-dblclick" checked="true" on-toggle="on_toggle_dblclick"/>
@@ -302,7 +294,7 @@
                         <label id="props-subtitle" class="caption"/>
                     </box>
                 </box>
-                <mode-buttons id="props-tabs" items="General|Storage &amp; Capabilities" selected="0" on-change="on_props_tab_change"/>
+                <mode-buttons id="props-tabs" items="General|Details" selected="0" on-change="on_props_tab_change"/>
                 <stack id="props-stack" active="props-tab-general">
                     <box id="props-tab-general" class="props-tab-body">
                         <label class="popover-section-hdr">Info</label>
@@ -333,26 +325,22 @@
                         </box>
                     </box>
                     <box id="props-tab-storage" class="props-tab-body">
-                        <label class="popover-section-hdr">GeodeFS (GFS) Copy-on-Write Storage</label>
+                        <label class="popover-section-hdr">Storage Details</label>
                         <box class="insp-meta-row">
-                            <label class="caption props-key">Filesystem:</label>
-                            <label class="insp-val">GeodeFS (GFS Atomic CoW)</label>
+                            <label class="caption props-key">Format:</label>
+                            <label class="insp-val">Ruby Filesystem</label>
                         </box>
                         <box class="insp-meta-row">
-                            <label class="caption props-key">Object Kind:</label>
+                            <label class="caption props-key">Kind:</label>
                             <label id="props-obj-kind" class="insp-val"/>
                         </box>
                         <box class="insp-meta-row">
-                            <label class="caption props-key">Isolation:</label>
+                            <label class="caption props-key">Access:</label>
                             <label id="props-isolation" class="insp-val"/>
                         </box>
                         <box class="insp-meta-row">
-                            <label class="caption props-key">Capability:</label>
-                            <label class="monospace insp-val">storage_folder (scoped)</label>
-                        </box>
-                        <box class="insp-meta-row">
-                            <label class="caption props-key">Volume:</label>
-                            <label id="props-volume-cap" class="insp-val">Ruby HD (16 MiB)</label>
+                            <label class="caption props-key">Drive:</label>
+                            <label id="props-volume-cap" class="insp-val">Ruby HD</label>
                         </box>
                     </box>
                 </stack>
@@ -369,12 +357,12 @@
                     <label id="bulk-subtitle" class="caption"/>
                 </box>
                 <box class="bulk-control-row">
-                    <label class="caption bulk-lbl">Basename:</label>
+                    <label class="caption bulk-lbl">Name:</label>
                     <mode-buttons id="bulk-mode" items="Keep|Replace|Modify" selected="0" on-change="on_bulk_mode_change"/>
                 </box>
                 <box id="bulk-replace-row" class="bulk-control-row hidden">
                     <label class="caption bulk-lbl">New Name:</label>
-                    <text-field id="bulk-replace-input" class="bulk-input" value="" placeholder="Base name..." on-input="on_bulk_replace_input" on-submit="on_bulk_apply"/>
+                    <text-field id="bulk-replace-input" class="bulk-input" value="" placeholder="New name..." on-input="on_bulk_replace_input" on-submit="on_bulk_apply"/>
                 </box>
                 <box id="bulk-modify-row" class="bulk-control-row hidden">
                     <text-field id="bulk-find-input" class="bulk-input" value="" placeholder="Find text..." on-input="on_bulk_find_input"/>
