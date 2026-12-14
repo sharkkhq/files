@@ -6,6 +6,8 @@ local C = {
     MAX_TABS = 8,
     MAX_CLOSED_TABS = 10,
     MAX_UNDO = 10,
+    MAX_GRID_THUMBS = 24,
+    TILT_ANGLES = { -27, -19, -11, 11, 19, 27 },
     GRID_ZOOMS = {
         { size = 48,  pct = 75,  cols = 7, gap = 6,  cls = "grid-z48"  },
         { size = 64,  pct = 100, cols = 6, gap = 8,  cls = "grid-z64"  },
@@ -67,6 +69,7 @@ local S = {
     singleclick_select = true,  -- true = double-click to navigate folders (single-click selects)
     show_checkboxes = false,    -- optional selection checkbox circles in Grid & List views
     show_preview = true,
+    tilted_previews = true,     -- subtle organic tilt on Grid View photo & artwork frames
     default_view = "grid",      -- "grid" | "list" | "miller"
     bm_expanded = true,
     dev_expanded = true,
@@ -103,6 +106,10 @@ local S = {
     crumb_paths = {},
     grid_lbl_nids = {},
     grid_bdg_nids = {},
+    grid_media_nodes = {},
+    thumb_queue = {},
+    thumb_q_idx = 0,
+    thumb_gen = 0,
     list_bdg_nids = {},
     vol_total = 0,
     vol_free = 0,
@@ -676,6 +683,47 @@ function F.is_media_file(name)
     return F.ends_with(lo, ".png") or F.ends_with(lo, ".jpg") or F.ends_with(lo, ".jpeg") or F.ends_with(lo, ".qoi") or F.ends_with(lo, ".vex") or F.ends_with(lo, ".vexb")
 end
 
+function F.is_thumb_media(ent)
+    if ent == nil or ent.is_dir then return false end
+    if F.is_app_bundle(ent) then return false end
+    return F.is_media_file(ent.name)
+end
+
+function F.compute_tilt_deg10(name, prev_sign, zoom_idx)
+    local lo = string.lower(name or "")
+    local h = 2166136261
+    for k = 1, string.len(lo) do
+        h = ((h * 16777619) + string.byte(lo, k)) % 2147483647
+    end
+    local idx = (h % 6) + 1
+    local ang = C.TILT_ANGLES[idx]
+    if prev_sign ~= nil and prev_sign ~= 0 and ((ang > 0) == (prev_sign > 0)) then
+        idx = ((idx + 2) % 6) + 1
+        ang = C.TILT_ANGLES[idx]
+    end
+    local scale = 1.0
+    if zoom_idx == 1 then
+        scale = 0.65
+    elseif zoom_idx == 6 then
+        scale = 0.80
+    end
+    if scale ~= 1.0 then
+        local mag = math.floor(math.abs(ang) * scale + 0.5)
+        if mag < 8 then mag = 8 end
+        ang = (ang < 0) and (-mag) or mag
+    end
+    return ang
+end
+
+function F.apply_grid_tilts()
+    if type(ui_set_media_tilt) ~= "function" then return end
+    for _, item in pairs(S.grid_media_nodes) do
+        if item ~= nil and item.nid ~= nil then
+            ui_set_media_tilt(item.nid, S.tilted_previews and item.tilt or 0)
+        end
+    end
+end
+
 function F.open_app(bundle_path, arg)
     if app ~= nil and app.open ~= nil then
         app:open(bundle_path, arg)
@@ -688,8 +736,7 @@ function F.is_previewable(ent)
     if ent == nil then return false end
     if F.is_app_bundle(ent) then return true end
     if ent.is_dir then return false end
-    local lo = string.lower(ent.name or "")
-    return F.ends_with(lo, ".vex") or F.ends_with(lo, ".vexb") or F.ends_with(lo, ".png")
+    return F.is_media_file(ent.name)
 end
 
 function F.crumb_icon(path, seg)
@@ -1695,8 +1742,44 @@ function F.config_empty(t, tid, sid, bid)
     end
 end
 
+function F.stop_thumb_queue()
+    S.thumb_gen = (S.thumb_gen or 0) + 1
+    S.thumb_queue = {}
+    S.thumb_q_idx = 0
+    if type(ui_set_interval) == "function" then
+        ui_set_interval(0, "")
+    end
+end
+
+function on_thumb_tick()
+    local q = S.thumb_queue
+    local idx = (S.thumb_q_idx or 0) + 1
+    if q == nil or idx > #q then
+        F.stop_thumb_queue()
+        return
+    end
+    local gen = S.thumb_gen
+    local job = q[idx]
+    S.thumb_q_idx = idx
+    if job == nil or type(ui_load_media) ~= "function" then
+        if idx >= #q then F.stop_thumb_queue() end
+        return
+    end
+    local mres = ui_load_media(job.tid, job.fp, job.decode_px, job.decode_px, "contain-framed", S.tilted_previews and job.deg10 or 0)
+    if S.thumb_gen ~= gen then return end
+    if mres ~= nil and mres.ok then
+        ui_add_class(job.iid, "hidden")
+        ui_remove_class(job.tid, "hidden")
+        S.grid_media_nodes[job.i] = { nid = job.tid, tilt = job.deg10 }
+    end
+    if idx >= #q then
+        F.stop_thumb_queue()
+    end
+end
+
 function F.render_view()
     local t = F.tab()
+    F.stop_thumb_queue()
     F.apply_zoom_classes()
     F.update_trash_bar()
     ui_clear("icon-grid")
@@ -1704,7 +1787,7 @@ function F.render_view()
     ui_clear("miller-parent-list")
     ui_clear("miller-left-list")
     ui_clear("miller-right-list")
-    S.grid_lbl_nids, S.grid_bdg_nids, S.list_bdg_nids = {}, {}, {}
+    S.grid_lbl_nids, S.grid_bdg_nids, S.grid_media_nodes, S.list_bdg_nids = {}, {}, {}, {}
 
     if t.not_found then
         ui_set_active("view-stack", "view-not-found-pane")
@@ -1726,6 +1809,10 @@ function F.render_view()
         else
             ui_add_class("grid-empty", "hidden")
             local isz = C.GRID_ZOOMS[S.grid_zoom].size
+            local thumb_box = isz + 12
+            local decode_px = math.min(160, math.max(96, isz * 2))
+            local has_media_api = (type(ui_load_media) == "function")
+            local thumb_n, prev_sign = 0, 0
             for i = 1, count do
                 local ent = S.visible[i]
                 local fp = F.join(t.path, ent.name)
@@ -1736,6 +1823,7 @@ function F.render_view()
                 local tile = ui_add("icon-grid", {
                     tag = "box", id = "gitem-" .. tostring(i),
                     class = sel and "grid-item grid-item-selected" or "grid-item",
+                    checked = sel,
                     tooltip = disp,
                     on_click = "on_grid_click", on_double_click = "on_item_dblclick", on_context_menu = "on_item_context",
                 })
@@ -1751,8 +1839,40 @@ function F.render_view()
                             })
                         end
                     end
-                    ui_add(tile, { tag = "icon", icon = F.entry_icon(ent), size = isz, class = F.trim(stc) })
+                    local queued = false
+                    if has_media_api and thumb_n < C.MAX_GRID_THUMBS and F.is_thumb_media(ent) then
+                        local tid = "gthumb-" .. tostring(i)
+                        local iid = "gicon-" .. tostring(i)
+                        local vnode = ui_add(tile, {
+                            tag = "vector", id = tid,
+                            class = F.trim("grid-thumb hidden" .. stc),
+                            width = thumb_box, height = thumb_box,
+                        })
+                        ui_add(tile, { tag = "icon", id = iid, icon = F.entry_icon(ent), size = isz, class = F.trim(stc) })
+                        if vnode ~= nil then
+                            local deg10 = F.compute_tilt_deg10(ent.name, prev_sign, S.grid_zoom)
+                            thumb_n = thumb_n + 1
+                            prev_sign = (deg10 > 0) and 1 or -1
+                            S.thumb_queue[#S.thumb_queue + 1] = {
+                                i = i, tid = tid, iid = iid, fp = fp,
+                                decode_px = decode_px, deg10 = deg10,
+                            }
+                            queued = true
+                        end
+                    end
+                    if not queued then
+                        ui_add(tile, { tag = "icon", icon = F.entry_icon(ent), size = isz, class = F.trim(stc) })
+                        prev_sign = 0
+                    end
                     S.grid_lbl_nids[i] = ui_add(tile, { tag = "label", class = lcls, text = disp })
+                end
+            end
+            if #S.thumb_queue > 0 and type(ui_set_interval) == "function" then
+                -- Decode first 2 thumbnails immediately (instant /Home/Pictures!), stream rest at 16ms/item -> 0% idle when done!
+                local sync_n = math.min(2, #S.thumb_queue)
+                for _ = 1, sync_n do on_thumb_tick() end
+                if #S.thumb_queue > sync_n and S.thumb_q_idx < #S.thumb_queue then
+                    ui_set_interval(16, "on_thumb_tick")
                 end
             end
         end
@@ -1837,6 +1957,7 @@ function F.sync_sel_visuals()
         local tag = S.color_tags[fp]
         if t.view_mode == "grid" then
             local gid, ln, bn = "gitem-" .. tostring(i), S.grid_lbl_nids[i], S.grid_bdg_nids[i]
+            ui_set_checked(gid, sel)
             if sel then
                 ui_add_class(gid, "grid-item-selected")
                 if ln ~= nil then
@@ -3845,6 +3966,7 @@ function F.save_prefs()
             show_hidden       = (S.show_hidden == true),
             show_checkboxes   = (S.show_checkboxes == true),
             show_preview      = (S.show_preview == true),
+            tilted_previews   = (S.tilted_previews == true),
             default_view      = S.default_view or "grid",
         })
     end
@@ -3859,6 +3981,7 @@ function F.load_prefs()
     if type(p.show_hidden) == "boolean" then S.show_hidden = p.show_hidden end
     if type(p.show_checkboxes) == "boolean" then S.show_checkboxes = p.show_checkboxes end
     if type(p.show_preview) == "boolean" then S.show_preview = p.show_preview end
+    if type(p.tilted_previews) == "boolean" then S.tilted_previews = p.tilted_previews end
     if type(p.default_view) == "string" or type(p.default_view) == "number" then
         S.default_view = choice_to_view_mode(p.default_view)
         S.tabs[1].view_mode = S.default_view
@@ -3942,6 +4065,19 @@ if app and app.menu then
             F.save_prefs()
         end,
     }
+    local pref_tilted = {
+        key = "tilted_previews",
+        label = "Tilted image previews",
+        description = "Give photo and artwork thumbnails in Grid View a subtle organic tilt",
+        type = "switch",
+        value = (S.tilted_previews == true),
+        on_change = function(v)
+            S.tilted_previews = (v == true)
+            F.apply_grid_tilts()
+            F.sync_menu_and_prefs()
+            F.save_prefs()
+        end,
+    }
     local pref_default_view = {
         key = "default_view",
         label = "Default View",
@@ -3963,10 +4099,12 @@ if app and app.menu then
         pref_hidden.value = (S.show_hidden == true)
         pref_checkboxes.value = (S.show_checkboxes == true)
         pref_preview.value = (S.show_preview == true)
+        pref_tilted.value = (S.tilted_previews == true)
         pref_default_view.value = view_mode_to_choice_idx(S.default_view)
         local vm = F.tab().view_mode
         app:menu_set("view.hidden",     { checked = (S.show_hidden == true) })
         app:menu_set("view.checkboxes", { checked = (S.show_checkboxes == true) })
+        app:menu_set("view.tilted",     { checked = (S.tilted_previews == true) })
         app:menu_set("view.grid",       { checked = (vm == "grid") })
         app:menu_set("view.list",       { checked = (vm == "list") })
         app:menu_set("view.miller",     { checked = (vm == "miller") })
@@ -3989,13 +4127,14 @@ if app and app.menu then
         preferences = {
             title = "Files Preferences",
             width = 480,
-            height = 500,
+            height = 550,
             items = {
                 pref_dblclick,
                 pref_dirs_first,
                 pref_hidden,
                 pref_checkboxes,
                 pref_preview,
+                pref_tilted,
                 pref_default_view,
             },
         },
@@ -4220,6 +4359,17 @@ if app and app.menu then
                             F.sync_menu_and_prefs()
                             F.save_prefs()
                             F.render_view()
+                        end,
+                    },
+                    {
+                        id = "tilted",
+                        label = "Tilted Image Previews",
+                        checked = (S.tilted_previews == true),
+                        on_action = function()
+                            S.tilted_previews = not S.tilted_previews
+                            F.apply_grid_tilts()
+                            F.sync_menu_and_prefs()
+                            F.save_prefs()
                         end,
                     },
                     {

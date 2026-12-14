@@ -472,6 +472,18 @@ button.flat.loc-hint-btn:active {
     background: @hover-tint;
 }
 
+.grid-item:checked {
+    background: transparent;
+}
+
+.grid-item:checked:hover {
+    background: @hover-tint;
+}
+
+.grid-thumb {
+    shrink: 0;
+}
+
 .grid-tile-top {
     display: flex;
     direction: row;
@@ -503,14 +515,14 @@ button.flat.loc-hint-btn:active {
 }
 
 .grid-label-pill {
-    font-size: 12pt;
+    font-size: 11pt;
     font-weight: regular;
     color: @text-primary;
     text-align: center;
     text-overflow: wrap;
-    padding: 1pt 5pt;
+    padding: 1pt 3pt;
     max-width: 100%;
-    max-height: 34pt;
+    max-height: 32pt;
     border-radius: 5pt;
 }
 
