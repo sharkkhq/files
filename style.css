@@ -1,6 +1,11 @@
-/* Files.app local style overlay — elementary OS 8 Pantheon Files
+/* Files.app local style overlay — elementary OS 8 Pantheon Files x Aqua Glass Sidebar
  * Strictly conforms to docs/spec/15-milotic-uiml-and-css.md (finite v1 scope).
  */
+
+window {
+    backdrop-filter: blur(22pt) saturate(128%) brightness(96%);
+    background: transparent;
+}
 
 /* ---- Unified 46pt Pantheon HeaderBar & 3-Mode Recessed LocationBar ---- */
 
@@ -155,7 +160,7 @@ button.flat.loc-hint-btn:active {
 .sidebar {
     display: flex;
     direction: column;
-    background: @sidebar-bg;
+    background: @glass-bg;
     padding: 6pt 4pt;
     gap: 2pt;
 }
@@ -167,12 +172,12 @@ button.flat.loc-hint-btn:active {
     justify: between;
     min-height: 26pt;
     padding: 2pt 8pt;
-    border-radius: 4pt;
+    border-radius: 5pt;
     cursor: pointer;
 }
 
 .sidebar-section-hdr:hover {
-    background: @hover-tint;
+    background: @glass-control-hover;
 }
 
 .sidebar-section-hdr > icon {
@@ -208,15 +213,23 @@ button.flat.loc-hint-btn:active {
     border-radius: 5pt;
 }
 
+.sidebar-list > box:hover {
+    background: @glass-control-hover;
+}
+
+.sidebar-list > box:active {
+    background: @glass-control-active;
+}
+
 .sidebar-list > box:checked {
     background: @accent-bg;
-    border: 1pt @accent-border;
+    border: 1pt transparent;
     color: @accent-text;
 }
 
 .sidebar-list > box:checked:backdrop {
-    background: @hover-tint;
-    border: 1pt @border-subtle;
+    background: @glass-control-bg;
+    border: 1pt transparent;
     color: @text-backdrop;
 }
 
@@ -228,6 +241,7 @@ button.flat.loc-hint-btn:active {
 
 .sidebar-sep {
     margin: 6pt 8pt;
+    shadow: none;
 }
 
 .storage-row {
